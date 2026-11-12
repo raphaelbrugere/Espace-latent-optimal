@@ -1,36 +1,40 @@
-"""Baseline head for pets_det: soft-argmax localization on one feature map.
+"""Detection head: the baseline soft-argmax head, fed with a multi-scale map.
 
-Uses the feature map whose stride is closest to 8. At every location it predicts:
-  * an attention logit ("the head is here"),
-  * the box width and height,
-  * a sub-cell offset of the center.
-A softmax over locations turns the logits into weights; the box and the class
-are weighted averages over locations. Unlike a hard argmax (CenterNet), this is
-differentiable, so the task's standard box loss trains it end to end.
+Experiment H1 (flavien). The baseline head reads a single map, the one closest to
+stride 8. On a ViT that is the last block (fine and deep); on ConvNeXt it is stage2,
+only 6 blocks deep, so the head sees textures more than concepts, while the deep
+stages (stage3, stage4) are ignored.
 
-Ideas to beat it: combine several feature levels, a sharper decoding, a
-dedicated heatmap loss, or compare with the naive alternative (regress the box
-from the pooled embedding) to see how much spatial features matter.
+Here every level with stride >= 8 is normalized (BatchNorm), projected to `channels`
+with a 1x1 conv, upsampled to the finest of these grids and summed: a 16x16 map (at
+128 px) that is both fine and deep. The rest is the baseline head unchanged: conv trunk,
+attention softmax over locations, box geometry and attention-pooled classifier.
 """
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 
-class SoftArgmaxHead(nn.Module):
+class MultiScaleSoftArgmaxHead(nn.Module):
     def __init__(self, feature_info, num_classes, channels=128):
         super().__init__()
-        # closest stride to 8; on ties (plain ViT: all stride 8) take the deepest level
-        level = min(reversed(feature_info), key=lambda f: abs(f["stride"] - 8))
-        self.name = level["name"]
+        levels = [f for f in feature_info if f["stride"] >= 8] or list(feature_info)
+        self.names = [f["name"] for f in levels]   # high to low resolution: the first is the target grid
+        self.lateral = nn.ModuleList([
+            nn.Sequential(nn.BatchNorm2d(f["channels"]), nn.Conv2d(f["channels"], channels, 1)) for f in levels])
         self.trunk = nn.Sequential(
-            nn.Conv2d(level["channels"], channels, 3, padding=1), nn.BatchNorm2d(channels), nn.ReLU(inplace=True),
+            nn.Conv2d(channels, channels, 3, padding=1), nn.BatchNorm2d(channels), nn.ReLU(inplace=True),
             nn.Conv2d(channels, channels, 3, padding=1), nn.BatchNorm2d(channels), nn.ReLU(inplace=True))
         self.attention = nn.Conv2d(channels, 1, 1)
         self.geometry = nn.Conv2d(channels, 4, 1)   # offset x, offset y, width, height
         self.classifier = nn.Linear(channels, num_classes)
 
     def forward(self, feats):
-        x = self.trunk(feats[self.name])
+        maps = [lat(feats[n]) for lat, n in zip(self.lateral, self.names)]
+        size = maps[0].shape[-2:]
+        x = sum(m if m.shape[-2:] == size else F.interpolate(m, size=size, mode="bilinear", align_corners=False)
+                for m in maps)
+        x = self.trunk(x)
         B, _, H, W = x.shape
         weights = self.attention(x).flatten(1).softmax(1)                     # (B, H*W)
         ys, xs = torch.meshgrid(torch.arange(H, device=x.device), torch.arange(W, device=x.device), indexing="ij")
@@ -45,4 +49,4 @@ class SoftArgmaxHead(nn.Module):
 
 
 def build_head(feature_info, embed_dim, num_classes):
-    return SoftArgmaxHead(feature_info, num_classes)
+    return MultiScaleSoftArgmaxHead(feature_info, num_classes)
