@@ -1,0 +1,8 @@
+# Pool de pre-entrainement : split train fige de Galaxy10 DECaLS (14 185 images). Les labels
+# ne servent qu'a la sonde en ligne. Hors protocole : scores non comparables a la baseline.
+# Prerequis : lo data prepare galaxy10
+source:
+  _target_: latentopt.data.datasets.galaxy10.DATASET.pretraining_images
+img_size: 128
+num_probe_classes: 10
+probe_task: galaxy10_cls # val de la sonde en ligne : split val fige, hors du pool

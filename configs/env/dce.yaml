@@ -1,0 +1,17 @@
+# @package _global_
+# DCE de CentraleSupelec : la machine seulement. Les ressources Slurm sont dans
+# slurm/launcher/ (voir slurm/README.md).
+#
+#   lo pretrain experiment=<nom> launcher=long -m    # job Slurm
+#   lo pretrain experiment=smoke env=dce             # session interactive sur un noeud
+defaults:
+  - _base
+  - _self_
+
+env:
+  name: dce
+  num_workers: 6 # moins que les coeurs du noeud (slurm/README.md)
+  device: cuda
+  progress_bar: false # pollue les logs Slurm ; suivre run.log
+  grad_checkpointing: auto # indispensable sur 10 Go, inutile sur 24 Go (slurm/README.md)
+  compile: true # arret au demarrage si gcc ou Triton manque (verification : slurm/README.md)

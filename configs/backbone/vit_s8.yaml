@@ -1,0 +1,8 @@
+# ViT-S/8 a poids aleatoires : backbone de la baseline (21,7M parametres, 4 cartes au stride 8).
+_target_: latentopt.models.backbones.archs.vit.TimmViT
+
+arch: vit_small_patch8_224 # architecture timm
+img_size: ${oc.select:data.img_size,128} # taille des donnees au pre-entrainement, 128 sinon
+embed_dim: 512 # projection apres le pooling ; null = token CLS (384)
+blocks: [2, 5, 8, 11] # blocs exposes comme cartes de features (indices a partir de 0)
+drop_path_rate: 0.1

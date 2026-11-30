@@ -1,0 +1,6 @@
+# @package _global_
+defaults:
+  - override /neck: conv_trunk
+  - override /head: soft_argmax
+epochs: 30
+task: pets_det

@@ -1,0 +1,68 @@
+# Config de `lo train` : un neck et une tete sur un backbone gele.
+#
+#   lo train backbone=internal backbone.name=<run> task=pets_seg
+#   lo train backbone=internal backbone.name=<run> task=pets_seg neck.channels=128
+#   lo train backbone=internal backbone.name=<run> task=pets_det head=soft_argmax \
+#       neck_from=pets_seg-fpn-conv_seg-20261117_090000                      # neck gele, tete seule
+#   lo train backbone=vit_s8_dino backbone_data=imagenet1k backbone_method=dino task=imagenette_cls
+#   lo train backbone=internal backbone.name=<run> \
+#       task=imagenette_cls,flowers102_cls,galaxy10_cls,pets_seg,pets_det -m  # les 5 taches
+# (-m apres tous les overrides, ou avant tous : pas au milieu)
+#
+# task choisit le neck, la tete et les epochs (configs/task/) ; neck=, head= et epochs= en
+# ligne de commande l'emportent.
+# Chaque run ecrit dans results/<run>/downstream/<tache>-<neck>-<tete>-<AAAAMMJJ_HHMMSS>/
+# (contenu : docs/HUB.md).
+defaults:
+  - common/hydra
+  - backbone: ??? # obligatoire : internal, vit_s8_dino...
+  - neck: null # choisi par task (configs/neck/)
+  - head: null # choisi par task (configs/head/)
+  - task: ??? # obligatoire (configs/task/)
+  - env: local # local | ci | dce (configs/env/)
+  - launcher: null # null | long | short (slurm/launcher/) ; avec -m, choisit env=dce
+  - _self_
+  - optional experiment: null
+
+# Neck gele repris d'un entrainement precedent sur le meme backbone : <tache>-<neck>-<tete>-<date>
+# (dossier downstream/ du backbone), ou chemin complet. Seule la tete apprend.
+neck_from: null
+experiment_name: default
+# Nom du backbone dans les dossiers et sur le Hub (<donnees>-<archi>-<methode>-<date>).
+# backbone=internal : celui du run de pre-entrainement. Backbone externe ou aleatoire :
+# <backbone_data>-<backbone>-<backbone_method>-<date du lancement>. Fixer backbone_run (ex.
+# imagenet1k-vit_s8_dino-dino-20261116_180000) pour que des jobs separes partagent un dossier.
+backbone_run: ""
+backbone_data: none # donnees de pre-entrainement d'un backbone externe (ex. imagenet1k)
+backbone_method: none # methode d'un backbone externe (ex. dino)
+seed: 0 # graine du neck et de la tete (init, ordre des donnees)
+resume: null # last.ckpt d'un entrainement interrompu ; nouveau dossier date (docs/COMMANDS.md)
+
+# true : features du backbone extraites une fois (data/features/), neck et tete entraines
+# dessus. false : backbone applique a chaque epoch.
+cache_features: true
+
+# Recette de la baseline des tetes
+max_steps_per_epoch: null
+batch_size: 64
+precision: fp16 # fp16 | bf16 | fp32
+optimizer: # AdamW
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  betas: [0.9, 0.999]
+
+trainer:
+  limit_val_batches: null
+  log_every_n_steps: 50
+
+hydra:
+  searchpath: # profils Slurm de launcher= ; seule cette config peut l'etendre
+    - file://${project_root:}/slurm
+  run: # meme nom qu'en sweep
+    dir: ${hydra.sweep.dir}/${hydra.sweep.subdir}
+  sweep:
+    dir: ${env.results_root}
+    # Arguments de train_dir (hub.train_dir), dans l'ordre : choix du backbone, backbone.name,
+    # backbone_run, backbone_data, backbone_method, task, choix du neck, choix de la tete,
+    # neck_from, numero du job (-m).
+    subdir: ${train_dir:${hydra.runtime.choices.backbone},${oc.select:backbone.name,""},${backbone_run},${backbone_data},${backbone_method},${task},${hydra.runtime.choices.neck},${hydra.runtime.choices.head},${neck_from},${oc.select:hydra.job.num,""}}

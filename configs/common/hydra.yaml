@@ -1,0 +1,10 @@
+# @package _global_
+# Reglages Hydra communs a pretrain, train et eval (les dossiers sont dans chaque config).
+hydra:
+  output_subdir: null # pas de .hydra/ : le config.yaml resolu du run suffit
+  job:
+    chdir: false # le code tourne depuis le dossier de lancement
+  job_logging:
+    handlers:
+      file:
+        filename: ${hydra.runtime.output_dir}/run.log

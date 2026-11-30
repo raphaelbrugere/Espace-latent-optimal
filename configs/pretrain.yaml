@@ -1,0 +1,38 @@
+# Config de `lo pretrain` : pre-entrainement d'un backbone.
+#
+#   lo pretrain backbone=vit_s8                        # local
+#   lo pretrain experiment=smoke                       # smoke run
+#   lo pretrain experiment=<nom> launcher=long -m      # job Slurm (slurm/README.md)
+#
+# Chaque run ecrit dans results/<donnees>-<archi>-<methode>-<AAAAMMJJ_HHMMSS>/backbone/
+# (contenu : docs/HUB.md). <donnees> est le nom court (ABBREV) du dataset, defini dans le code.
+# Ce dossier regroupe le backbone, ses entrainements downstream et leurs evaluations ; c'est
+# aussi le nom de son depot Hugging Face.
+defaults:
+  - common/hydra
+  - backbone: ??? # obligatoire
+  - method: lejepa
+  - data: imagenette
+  - env: local # local | ci | dce (configs/env/)
+  - launcher: null # null | long | short (slurm/launcher/) ; avec -m, choisit env=dce
+  - _self_
+  - optional experiment: null # experiment=<nom> : configs/experiment/<nom>.yaml
+
+experiment_name: default # redefini par chaque fichier de configs/experiment/
+seed: 0
+resume: null # last.ckpt d'un run interrompu ; nouveau dossier date (docs/COMMANDS.md)
+
+trainer: # sans effet sur le resultat de l'entrainement
+  limit_val_batches: null # entier : sonde evaluee sur une partie du val (smoke run)
+  log_every_n_steps: 50
+
+hydra:
+  searchpath: # profils Slurm de launcher= ; seule cette config peut l'etendre
+    - file://${project_root:}/slurm
+  # Meme nom en run simple et en sweep ; le job n > 0 d'un -m ajoute le suffixe _<n>.
+  # Sans -m, hydra.job.num vaut ??? : oc.select le remplace par "" (pas de suffixe).
+  run:
+    dir: ${hydra.sweep.dir}/${hydra.sweep.subdir}
+  sweep:
+    dir: ${env.results_root}
+    subdir: ${run_name:${data_abbrev:${data.source._target_}},${hydra.runtime.choices.backbone},${hydra.runtime.choices.method},${oc.select:hydra.job.num,""}}/backbone

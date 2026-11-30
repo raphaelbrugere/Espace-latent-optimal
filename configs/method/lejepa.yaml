@@ -1,0 +1,54 @@
+# LeJEPA : lambda*SIGReg + (1-lambda)*invariance sur les projections des vues.
+# Valeurs de la baseline (exemple minimal LeJEPA), sauf la precision.
+name: lejepa
+
+model: # backbone fourni a l'execution
+  _target_: latentopt.methods.LeJEPA
+  _partial_: true
+  proj_dim: 16 # dimension de sortie du projecteur (espace de SIGReg)
+  hidden_dim: 2048 # largeur des couches cachees du projecteur MLP
+  hidden_layers: 2 # nombre de couches cachees du projecteur
+  proj_norm: batchnorm # normalisation du projecteur : batchnorm | layernorm | none
+  lamb: 0.02 # poids de SIGReg ; 1 - lamb pour l'invariance
+  num_probe_classes: ${data.num_probe_classes} # sonde en ligne, sur embeddings detaches
+  sigreg:
+    _target_: latentopt.losses.SIGReg
+    knots: 17 # points de la grille d'integration
+    num_slices: 256 # directions 1D aleatoires par appel
+    domain: 3.0 # t dans [0, domain]
+
+num_views: 4 # vues augmentees par image
+# Augmentations (MultiViewTransform) ; *_p : probabilite d'appliquer la transformation.
+augment:
+  crop_scale: [0.08, 1.0] # RandomResizedCrop : fraction de l'aire de l'image conservee (min, max)
+  jitter: # ColorJitter
+    brightness: 0.8
+    contrast: 0.8
+    saturation: 0.8
+    hue: 0.2
+  jitter_p: 0.8
+  grayscale_p: 0.2
+  blur_kernel_size: 7 # GaussianBlur, en pixels
+  blur_sigma: [0.1, 2.0]
+  blur_p: 0.5
+  solarize_threshold: 128 # valeur de pixel, de 0 a 255
+  solarize_p: 0.2
+  hflip_p: 0.5
+epochs: 800
+batch_size: 128 # batch global, en images (x num_views passes dans le backbone)
+max_steps_per_epoch: null # entier pour raccourcir une epoch (smoke run)
+warmup_epochs: 1
+
+# fp16 marche sur tout GPU ; bf16 (baseline) exige un GPU Ampere ou plus recent ; fp32 sur CPU.
+precision: fp16 # fp16 | bf16 | fp32
+
+optimizer: # modele et nombre de pas fournis a l'execution
+  _target_: latentopt.methods.build_optimizer
+  _partial_: true
+  lr: 2.0e-3
+  weight_decay: 5.0e-2
+  eta_min: 1.0e-3 # lr absolu en fin de cosinus, pas une fraction de lr
+  probe_lr: 1.0e-3
+  probe_weight_decay: 1.0e-7
+  betas: [0.9, 0.999] # AdamW
+  warmup_start_factor: 0.01 # lr du premier pas du warmup, en fraction de lr

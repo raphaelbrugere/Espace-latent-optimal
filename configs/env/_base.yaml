@@ -1,0 +1,14 @@
+# @package _global_
+# Base commune de local, ci et dce : ne se choisit pas seule.
+# DATA_ROOT et OUTPUT_ROOT (variables d'environnement) deplacent donnees et resultats.
+env:
+  name: ??? # defini par chaque environnement
+  data_root: ${oc.env:DATA_ROOT,${project_root:}/data}
+  results_root: ${oc.env:OUTPUT_ROOT,${project_root:}/results}
+  mlflow: true # une base MLflow par run (<run>/mlflow.db) ; false la desactive (docs/MLFLOW.md)
+  # lo pretrain : recalcule les activations au backward (moins de memoire GPU, plus lent, meme
+  # resultat). auto : actif sur un GPU de moins de 20 Go (seuil : slurm/README.md).
+  #   true : RTX 3080 (10 Go), 2080 Ti (11 Go), 5080 (16 Go) ; false : RTX 3090 (24 Go), CPU
+  grad_checkpointing: false
+  allow_dirty: false # true : autorise un run sur le DCE avec un arbre git non commite (garde-fou de CONTRIBUTING.md)
+  compile: auto # torch.compile du backbone (lo pretrain) ; auto : si GPU et Triton ; true : exige

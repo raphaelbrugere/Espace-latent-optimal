@@ -1,0 +1,6 @@
+# @package _global_
+defaults:
+  - override /neck: embed_norm
+  - override /head: linear
+epochs: 30
+task: flowers102_cls

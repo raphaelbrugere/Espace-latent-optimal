@@ -1,0 +1,30 @@
+# Config de `lo eval` : score de necks et tetes entraines par `lo train`.
+#
+#   lo eval downstream='[<run>/downstream/pets_seg-fpn-conv_seg-<date>,<run>/downstream/<...>]'
+#   lo eval downstream=... split=test      # score final : a la fin seulement
+#
+# Resultats dans <entrainement>/eval/<split>-<date>/ ; l'entrainement n'est pas modifie.
+# Un entrainement se designe par son chemin, ou par <run>/downstream/<...> (telecharge depuis
+# le Hub s'il manque en local).
+defaults:
+  - common/hydra
+  - env: local # local | ci | dce (configs/env/)
+  - launcher: null # null | long | short (slurm/launcher/) ; avec -m, choisit env=dce
+  - _self_
+
+downstream: ??? # dossiers downstream/<...>, sur un ou plusieurs backbones
+split: val # val en developpement ; test seulement pour le score final
+cache_features: true # features du split en cache (data/features/), partage avec train
+precision: fp16 # fp16 | bf16 | fp32
+batch_size: 64
+
+experiment_name: default
+
+hydra:
+  searchpath: # profils Slurm de launcher= ; seule cette config peut l'etendre
+    - file://${project_root:}/slurm
+  run: # journal du lancement (run.log) ; les resultats vont dans eval/ de chaque entrainement
+    dir: ${env.results_root}/.eval/${run_stamp:}
+  sweep:
+    dir: ${hydra.run.dir}
+    subdir: ${hydra.job.num}

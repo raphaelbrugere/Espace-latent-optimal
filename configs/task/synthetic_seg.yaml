@@ -1,0 +1,6 @@
+# @package _global_
+defaults:
+  - override /neck: fpn
+  - override /head: conv_seg
+epochs: 30
+task: synthetic_seg
