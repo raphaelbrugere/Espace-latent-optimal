@@ -7,9 +7,6 @@ attention. Contrairement au decodage argmax de CenterNet, tout est derivable : l
 s'entraine directement sous L1 + GIoU, sans heatmap cible (cf. Sun et al., 2018, Integral
 Human Pose Regression).
 
-Recette `soft_argmax` (configs/head/soft_argmax.yaml) : neck `ConvTrunk`, qui lit la carte au
-stride le plus proche de 8, puis cette tete.
-
 Limites : une seule instance par image, et sous une attention multimodale l'esperance
 tombe entre les modes, de meme que la taille moyennee.
 """
@@ -20,7 +17,12 @@ from torch import Tensor
 
 
 class SoftArgmaxDecoder(nn.Module):
-    """(B, C, H, W) -> {"box": (B, 4) xyxy normalise dans [0, 1], "logits": (B, K)}."""
+    """(B, C, H, W) -> {"box": (B, 4) xyxy normalise dans [0, 1], "logits": (B, K)}.
+
+    Convention des boites : docs/DATASETS.md. Par cellule, `dx` et `dy` sont le centre de la
+    boite dans la cellule (fraction de cellule, de 0 a 1) ; `width` et `height` sont sa taille
+    en fraction de l'image.
+    """
 
     in_kind = "map"
 

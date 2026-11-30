@@ -6,13 +6,14 @@ remettre que la tete en mode entrainement (sinon le drop-path du backbone se rea
 Avec `freeze_neck` (neck repris d'un entrainement precedent), le neck est traite comme le
 backbone : eval(), sans gradient, hors de l'optimiseur.
 
-Optimisation de la baseline : AdamW, decroissance cosinus sans warmup, par pas.
+Optimisation de la baseline : `RECIPE` (AdamW, decroissance cosinus sans warmup, par pas).
 
 Les batches sont soit des images (le backbone est applique a la volee), soit des features
 deja calculees (dict, voir evaluation/features.py) : meme calcul pour la tete.
 """
 
 import math
+from collections.abc import Sequence
 from typing import Any
 
 import lightning as L
@@ -22,6 +23,9 @@ from torch import Tensor
 
 from latentopt.evaluation.tasks import Task, to_float
 from latentopt.models.contract import freeze
+
+# enregistree dans le results.json des entrainements ; `configure_optimizers` l'applique
+RECIPE = {"optimizer": "adamw", "schedule": "cosine", "warmup": False, "interval": "step"}
 
 
 class FrozenBackboneModule(L.LightningModule):
@@ -38,6 +42,7 @@ class FrozenBackboneModule(L.LightningModule):
         task: Task,
         lr: float = 1e-3,
         weight_decay: float = 1e-4,
+        betas: Sequence[float] = (0.9, 0.999),
         freeze_neck: bool = False,
     ) -> None:
         super().__init__()
@@ -47,7 +52,7 @@ class FrozenBackboneModule(L.LightningModule):
         if freeze_neck:
             freeze(downstream.neck)
         self.task = task
-        self.lr, self.weight_decay = lr, weight_decay
+        self.lr, self.weight_decay, self.betas = lr, weight_decay, tuple(betas)
         self.metric = task.metric()
 
     def train(self, mode: bool = True) -> "FrozenBackboneModule":
@@ -85,9 +90,14 @@ class FrozenBackboneModule(L.LightningModule):
 
     def configure_optimizers(self) -> dict[str, Any]:
         params = [p for p in self.downstream.parameters() if p.requires_grad]  # sans le neck gele
-        opt = torch.optim.AdamW(params, lr=self.lr, weight_decay=self.weight_decay)
+        opt = torch.optim.AdamW(
+            params, lr=self.lr, betas=self.betas, weight_decay=self.weight_decay
+        )
         total = self.trainer.estimated_stepping_batches
         sched = torch.optim.lr_scheduler.LambdaLR(
             opt, lambda s: 0.5 * (1 + math.cos(math.pi * s / total))
         )
-        return {"optimizer": opt, "lr_scheduler": {"scheduler": sched, "interval": "step"}}
+        return {
+            "optimizer": opt,
+            "lr_scheduler": {"scheduler": sched, "interval": RECIPE["interval"]},
+        }

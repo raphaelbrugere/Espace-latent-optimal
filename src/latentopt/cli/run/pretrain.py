@@ -20,7 +20,7 @@ from hydra.core.hydra_config import HydraConfig
 from hydra.utils import instantiate
 from lightning.pytorch.callbacks import ModelCheckpoint
 from lightning.pytorch.loggers import CSVLogger
-from omegaconf import DictConfig, open_dict
+from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import DataLoader
 
 from latentopt import run
@@ -33,12 +33,18 @@ register_resolvers()
 log = logging.getLogger("pretrain")
 
 
+def views_transform(cfg: DictConfig) -> MultiViewTransform:
+    """Vues du pre-entrainement : taille du pool, `method.num_views`, `method.augment`."""
+    augment = OmegaConf.to_container(cfg.method.augment, resolve=True)
+    return MultiViewTransform(cfg.data.img_size, cfg.method.num_views, **augment)
+
+
 def build(cfg: DictConfig) -> tuple[LeJEPAModule, DataLoader, DataLoader | None]:
     """Config -> module Lightning et DataLoaders ; aucun entrainement (le sondage du GPU de
     run.resolve_device est mis en cache)."""
     m = cfg.method
     source = instantiate(cfg.data.source)
-    views = MultiViewTransform(size=cfg.data.img_size, num_views=m.num_views)
+    views = views_transform(cfg)
     workers = cfg.env.num_workers
     train = DataLoader(
         Subset(source, range(len(source)), views),
@@ -74,11 +80,8 @@ def main(cfg: DictConfig) -> None:
     run_dir = Path(HydraConfig.get().runtime.output_dir)
     git = run.prepare(cfg, run_dir)
     settings = run.lightning_settings(cfg.env.device, cfg.method.precision)
-    if "grad_checkpointing" in cfg.backbone:  # auto : resolu ici, sur le noeud qui calcule
-        gc = run.resolve_grad_checkpointing(cfg.env.grad_checkpointing, settings["accelerator"])
-        with open_dict(cfg):
-            cfg.backbone.grad_checkpointing = gc
-        run.write_config(cfg, run_dir)  # config.yaml (et from_run) : la valeur utilisee
+    run.apply_grad_checkpointing(cfg, settings["accelerator"])  # auto : resolu sur le noeud
+    run.write_config(cfg, run_dir)  # config.yaml : la valeur utilisee, lue par internal.load
     mlflow = run.mlflow_logger(cfg, "pretrain", run_dir, git)
     # torch.manual_seed, plus random et numpy ; workers seedes par torch
     L.seed_everything(cfg.seed, workers=False)
@@ -128,6 +131,8 @@ def main(cfg: DictConfig) -> None:
         git_commit=git["commit"],
         git_dirty=git["dirty"],
         resumed_from=run.resumed_from(cfg, ckpt),
+        # empreinte des augmentations (data/transforms.py), comme `pipelines` de lo train
+        pipelines={"pretrain": views_transform(cfg).fingerprint()},
     )
     run.mlflow_finish(mlflow, payload)
 

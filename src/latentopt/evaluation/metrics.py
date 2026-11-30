@@ -6,6 +6,12 @@ from torch import Tensor
 from latentopt.losses import resize_logits
 
 
+def describe(metric: object) -> dict:
+    """Definition d'une metrique pour results.json : sa classe, et ses parametres s'il y en a
+    (attribut `params`)."""
+    return {"class": type(metric).__name__, **getattr(metric, "params", {})}
+
+
 class Top1:
     """Precision top-1 : logits (B, K), cibles (B,) d'indices de classe."""
 
@@ -92,6 +98,7 @@ class LocalizationAccuracy:
 
     def __init__(self) -> None:
         self.ious, self.correct_cls = [], []  # une entree par batch
+        self.params = {"iou_thresholds": [round(t, 2) for t in self.iou_thresholds.tolist()]}
 
     def update(self, out: dict[str, Tensor], target: dict[str, Tensor]) -> None:
         self.ious.append(paired_iou(out["box"].float(), target["box"].float()).cpu())

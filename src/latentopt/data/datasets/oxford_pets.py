@@ -172,7 +172,7 @@ class OxfordPets(DownloadableDataset):
 
         def compute() -> splits.Computed:
             source = PetsDetSource(root)
-            meta = {"pool": "trainval+xmls", "seed": 0}
+            meta = {"pool": "trainval+xmls", "seed": 0, "fracs": splits.STRATIFIED_FRACS}
             indices = splits.stratified(source.labels())
             return splits.Computed(indices=indices, ids=source.ids(), meta=meta)
 

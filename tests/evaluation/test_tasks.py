@@ -27,14 +27,12 @@ def test_get_task_unknown_lists_available():
 @pytest.mark.parametrize("name", sorted(tasks.TASKS))
 def test_task_is_consistent(name):
     t = tasks.get_task(name)
-    assert (PROJECT_ROOT / "configs" / "neck" / f"{t.default_neck}.yaml").exists()
-    assert (PROJECT_ROOT / "configs" / "head" / f"{t.default_head}.yaml").exists()
-    assert t.epochs > 0 and t.num_classes > 1
+    assert t.num_classes > 1
     # les transforms d'eval sont deterministes
     assert getattr(t.eval_pipeline, "hflip", 0.0) == 0.0
     # Task est fige : le protocole ne se modifie pas a l'execution
     with pytest.raises(AttributeError):
-        t.epochs = 1
+        t.num_classes = 1
 
 
 @pytest.mark.parametrize(
@@ -42,12 +40,31 @@ def test_task_is_consistent(name):
     [("imagenette_cls", "synthetic_cls"), ("pets_seg", "synthetic_seg"),
      ("pets_det", "synthetic_det")],
 )  # fmt: skip
-def test_synthetic_tasks_mirror_the_real_protocol(real, synthetic):
+def test_synthetic_tasks_mirror_the_real_protocol(real, synthetic, baseline):
+    assert baseline(real) == baseline(synthetic)
     r, s = tasks.get_task(real), tasks.get_task(synthetic)
-    for field in ("primary_metric", "loss", "default_neck", "default_head"):
+    for field in ("primary_metric", "loss"):
         assert getattr(r, field) == getattr(s, field), field
     assert type(r.eval_pipeline) is type(s.eval_pipeline)
     assert (r.collate_fn is None) == (s.collate_fn is None)
+
+
+TASK_CONFIGS = PROJECT_ROOT / "configs" / "task"
+
+
+def test_every_task_has_its_config_and_conversely():
+    assert {p.stem for p in TASK_CONFIGS.glob("*.yaml")} == set(tasks.TASKS)
+
+
+@pytest.mark.parametrize("name", sorted(tasks.TASKS))
+def test_task_config_names_existing_neck_and_head(name):
+    cfg = OmegaConf.load(TASK_CONFIGS / f"{name}.yaml")
+    assert cfg.task == name  # le nom grave dans config.yaml (lu par lo eval)
+    chosen = {k.removeprefix("override /"): v for d in cfg.defaults for k, v in d.items()}
+    assert set(chosen) == {"neck", "head"}
+    for group, config in chosen.items():
+        assert (PROJECT_ROOT / "configs" / group / f"{config}.yaml").exists()
+    assert isinstance(cfg.epochs, int) and cfg.epochs > 0
 
 
 def test_galaxy_uses_balanced_accuracy():
@@ -55,11 +72,12 @@ def test_galaxy_uses_balanced_accuracy():
 
 
 @pytest.mark.parametrize("name", SYNTHETIC)
-def test_synthetic_task_end_to_end(name, pyramid):
+def test_synthetic_task_end_to_end(name, pyramid, baseline):
     """Dataset -> backbone -> tete par defaut -> loss (gradient) -> metrique principale."""
     t = tasks.get_task(name)
-    neck_cfg, head_cfg = recipe.load("neck", t.default_neck), recipe.load("head", t.default_head)
-    if t.default_neck == "conv_trunk":  # le defaut (block12) est celui du ViT-S/8 du projet
+    neck, head_name, _ = baseline(name)
+    neck_cfg, head_cfg = recipe.load("neck", neck), recipe.load("head", head_name)
+    if neck == "conv_trunk":  # le defaut (block12) est celui du ViT-S/8 du projet
         neck_cfg = OmegaConf.merge(neck_cfg, {"level": "c8"})
     head = recipe.build(neck_cfg, head_cfg, pyramid, t.num_classes)
 

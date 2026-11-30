@@ -23,12 +23,15 @@ from hydra.utils import instantiate
 from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import DataLoader
 
-from latentopt import hub
+from latentopt import hub, run
 from latentopt.data.datasets.base import abbrev
 from latentopt.evaluation.features import AUTOCAST, FeatureStore, collate
+from latentopt.evaluation.metrics import describe
 from latentopt.evaluation.tasks import Task, get_task, to_device, to_float
+from latentopt.losses import describe_loss
 from latentopt.models import recipe
-from latentopt.models.backbones.checkpoint import resolve_run
+from latentopt.models.backbones.internal import TARGET as INTERNAL_TARGET
+from latentopt.models.backbones.internal import resolve
 from latentopt.models.contract import (
     BACKBONE_MAX_PARAMS,
     Downstream,
@@ -66,8 +69,8 @@ def backbone_info(run_cfg: Any) -> dict[str, Any]:
     """Origine du backbone : nos runs (temps GPU, donnees), poids externes (reference)
     ou poids aleatoires."""
     target = run_cfg.backbone._target_
-    if target.endswith("checkpoint.from_run"):
-        pre_dir = resolve_run(run_cfg.backbone.run)
+    if target == INTERNAL_TARGET:
+        pre_dir = resolve(run_cfg.backbone.name)
         pre = json.loads((pre_dir / "results.json").read_text(encoding="utf-8"))
         pre_cfg = OmegaConf.load(pre_dir / "config.yaml")
         # nom court, comme les noms de runs et le tag data
@@ -174,7 +177,10 @@ def evaluate_downstream(
         out[head_dir] = {
             "split": split,
             "score": metrics[task.primary_metric],
+            "num_classes": task.num_classes,
             "metric": task.primary_metric,
+            "metric_definition": describe(task.metric()),
+            "loss_definition": describe_loss(task.loss),
             "metrics": metrics,
             "time": time.strftime("%Y-%m-%d %H:%M"),
             "params": {
@@ -197,4 +203,4 @@ def write(eval_dir: Path, entry: dict[str, Any]) -> None:
     """results.json d'une evaluation, dans son propre dossier eval/<split>-<date>/ : le
     dossier d'entrainement n'est jamais modifie."""
     eval_dir.mkdir(parents=True, exist_ok=True)
-    (eval_dir / "results.json").write_text(json.dumps(entry, indent=2) + "\n", encoding="utf-8")
+    run.write_results(eval_dir, entry)

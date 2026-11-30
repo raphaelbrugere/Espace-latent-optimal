@@ -3,6 +3,11 @@
  "repo": "matthieulel/galaxy10_decals",
  "revision": "d1cfafdcce69ca7cd25aecce1a0b578cf07e6a30",
  "seed": 0,
+ "fracs": [
+  0.8,
+  0.1,
+  0.1
+ ],
  "splits": {
   "train": [
    "1",

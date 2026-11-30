@@ -2,6 +2,7 @@
 
 import json
 from collections import Counter
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -147,3 +148,28 @@ def test_committed_imagenette_holdout_matches_its_metadata():
     assert n_val == max(1, int((n_train + n_val) * payload["frac"]))
     # Imagenette 160px : 9469 images dans le train officiel
     assert n_train + n_val == 9469
+
+
+def test_stratified_meta_written_by_code_matches_committed_file(splits_dir, monkeypatch):
+    from latentopt.data.datasets import galaxy10
+
+    class FakeSource:
+        def __init__(self, root=None):
+            pass
+
+        def ids(self):
+            return [str(i) for i in range(20)]
+
+        def labels(self):
+            return [i % 2 for i in range(20)]
+
+    committed_meta = json.loads(
+        (Path(__file__).parents[2] / "src/latentopt/data/splits/galaxy10.json").read_text("utf-8")
+    )
+    monkeypatch.setattr(galaxy10, "Galaxy10Source", FakeSource)
+    galaxy10.DATASET.freeze_splits()
+    written = splits.load("galaxy10")
+    for payload in (written, committed_meta):
+        payload.pop("splits")
+    assert written == committed_meta
+    assert list(written) == list(committed_meta)  # meme ordre des cles

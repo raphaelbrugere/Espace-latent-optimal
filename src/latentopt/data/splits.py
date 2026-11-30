@@ -24,6 +24,7 @@ import numpy as np
 
 SPLITS_DIR = Path(__file__).parent / "splits"
 log = logging.getLogger(__name__)
+STRATIFIED_FRACS = (0.8, 0.1, 0.1)  # train / val / test ; a ecrire dans les meta du JSON
 
 
 @dataclass(frozen=True)
@@ -44,7 +45,7 @@ def holdout(n: int, frac: float = 0.05, seed: int = 0) -> dict[str, list[int]]:
 
 
 def stratified(
-    labels: Sequence[int], fracs: tuple[float, float, float] = (0.8, 0.1, 0.1), seed: int = 0
+    labels: Sequence[int], fracs: tuple[float, float, float] = STRATIFIED_FRACS, seed: int = 0
 ) -> dict[str, list[int]]:
     """Partition train / val / test par classe, permutation fixe dans chaque classe."""
     labels = np.asarray(labels)

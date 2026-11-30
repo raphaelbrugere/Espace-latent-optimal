@@ -14,9 +14,10 @@
     |-- results.json    empreintes, parametres, resultats finaux ; ecrit en dernier
     `-- mlflow.db       suivi MLflow du run : config, courbes, resultats, tags (mlflow_logger)
 
-`backbone.pt` et `results.json` forment le format relu par `from_run` : le modifier
-casse le rechargement des runs existants. Un dossier de run n'est ecrit que par son run,
-puis plus jamais modifie : c'est ce qui permet de publier sans rien ecraser (hub.plan).
+`backbone.pt` et `results.json` forment le format relu par
+`models/backbones/internal.py` : le modifier casse le rechargement des runs existants. Un
+dossier de run n'est ecrit que par son run, puis plus jamais modifie : c'est ce qui permet de
+publier sans rien ecraser (hub.plan).
 
 MLflow : une base SQLite par dossier de run (`mlflow_logger`, `mlflow_finish`). Un seul
 programme y ecrit, donc aucun conflit de verrou, meme sur le disque reseau du DCE ou
@@ -43,7 +44,7 @@ from typing import Any
 import lightning as L
 import torch.nn as nn
 from lightning.pytorch.loggers import MLFlowLogger
-from omegaconf import DictConfig, OmegaConf
+from omegaconf import DictConfig, OmegaConf, open_dict
 
 from latentopt import hub
 from latentopt.data.paths import PROJECT_ROOT
@@ -59,6 +60,7 @@ GRAD_CHECKPOINTING_MODES = ("auto", True, False)  # env.grad_checkpointing
 SMALL_GPU_GB = 20  # grad_checkpointing=auto : active en dessous (slurm/README.md)
 ACCELERATORS = {"cpu": "cpu", "cuda": "gpu"}  # device resolu -> accelerator de Lightning
 PRECISIONS = {"fp32": "32-true", "fp16": "16-mixed", "bf16": "bf16-mixed"}
+RESULTS_FORMAT = 1  # cle `format` des results.json (docs/HUB.md)
 
 
 def _git(*args: str) -> str | None:
@@ -134,18 +136,20 @@ def lineage() -> dict[str, Any]:
     }
 
 
-def check_launch(cfg: DictConfig, git: dict[str, Any]) -> None:
-    """Garde-fous avant tout calcul (CONTRIBUTING.md, slurm/README.md)."""
+def check_launch(cfg: DictConfig, git: dict[str, Any], check_dirty: bool = True) -> None:
+    """Garde-fous avant tout calcul (CONTRIBUTING.md, slurm/README.md). check_dirty=False :
+    sans le garde-fou de l'arbre git (`lo eval`, qui n'entraine rien)."""
     if cfg.env.name == "dce" and "SLURM_JOB_ID" not in os.environ:
         raise RuntimeError(
             "env=dce hors d'un job Slurm : le run tournerait sur la passerelle. Soumettre "
             "avec launcher=long (ou short) et -m, ou lancer depuis une session srun."
         )
-    # tout run sur le DCE (job Slurm ou srun) ; les configs smoke mettent allow_dirty: true
-    if cfg.env.name == "dce" and git["dirty"] and not cfg.allow_dirty:
+    # tout run sur le DCE (job Slurm ou srun) ; les configs smoke mettent env.allow_dirty: true
+    if check_dirty and cfg.env.name == "dce" and git["dirty"] and not cfg.env.allow_dirty:
         raise RuntimeError(
             "run sur le DCE avec un arbre git non commite (CONTRIBUTING.md) : commiter, ou "
-            "allow_dirty=true en connaissance de cause. Fichiers : " + ", ".join(git["changed"][:5])
+            "env.allow_dirty=true en connaissance de cause. Fichiers : "
+            + ", ".join(git["changed"][:5])
         )
 
 
@@ -287,18 +291,26 @@ def quiet_libraries() -> None:
         logging.getLogger(name).setLevel(logging.WARNING)
 
 
+def apply_grad_checkpointing(cfg: DictConfig, accelerator: str) -> None:
+    """Ecrit env.grad_checkpointing, resolu (auto -> bool), dans cfg.backbone.grad_checkpointing :
+    le yaml du backbone n'a pas cette cle, config.yaml garde la valeur utilisee."""
+    gc = resolve_grad_checkpointing(cfg.env.grad_checkpointing, accelerator)
+    with open_dict(cfg):
+        cfg.backbone.grad_checkpointing = gc
+
+
 def write_config(cfg: DictConfig, run_dir: Path) -> None:
     """config.yaml : config complete resolue. A reecrire si le run complete sa config apres
     prepare() (valeur resolue sur le noeud, ex. grad_checkpointing=auto)."""
     (run_dir / "config.yaml").write_text(OmegaConf.to_yaml(cfg, resolve=True), encoding="utf-8")
 
 
-def prepare(cfg: DictConfig, run_dir: Path) -> dict[str, Any]:
-    """Verifie le lancement, ecrit config.yaml (resolue), git.txt et lineage.json.
-    Renvoie l'etat git, avec la lignee sous la cle `lineage`."""
+def prepare(cfg: DictConfig, run_dir: Path, check_dirty: bool = True) -> dict[str, Any]:
+    """Verifie le lancement (check_launch), ecrit config.yaml (resolue), git.txt et
+    lineage.json. Renvoie l'etat git, avec la lignee sous la cle `lineage`."""
     quiet_libraries()
     git = git_info()
-    check_launch(cfg, git)
+    check_launch(cfg, git, check_dirty)
     run_dir.mkdir(parents=True, exist_ok=True)
     write_config(cfg, run_dir)
     lines = [f"commit: {git['commit']}", f"branch: {git['branch']}", f"dirty: {git['dirty']}"]
@@ -337,6 +349,12 @@ def resumed_from(cfg: DictConfig, ckpt: Path | None) -> str | None:
         return ckpt.resolve().as_posix()
 
 
+def write_results(run_dir: Path, results: dict[str, Any]) -> None:
+    """results.json du dossier, precede de la cle `format` (RESULTS_FORMAT)."""
+    payload = {"format": RESULTS_FORMAT, **results}
+    (run_dir / "results.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+
 def save_backbone(run_dir: Path, backbone: nn.Module, **results: Any) -> dict[str, Any]:
     """backbone.pt, README.md puis results.json (qui marque le run termine), avec
     l'empreinte des poids enregistres."""
@@ -350,7 +368,7 @@ def save_backbone(run_dir: Path, backbone: nn.Module, **results: Any) -> dict[st
         **results,
     }
     hub.write_card(run_dir, payload)
-    (run_dir / "results.json").write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    write_results(run_dir, payload)
     log.info("backbone.pt sauvegarde, sha256 %s", payload["backbone_sha256"][:12])
     return payload
 

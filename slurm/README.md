@@ -181,7 +181,7 @@ uv run lo pretrain experiment=smoke launcher=short hydra.launcher.timeout_min=12
 uv run lo pretrain experiment=vit_lejepa_imagenette method.model.lamb=0.01,0.02,0.05 seed=0,1,2 launcher=long -m
 
 # les 5 tâches d'un backbone, un job chacune
-uv run lo train backbone=from_run backbone.run=<run> \
+uv run lo train backbone=internal backbone.name=<run> \
     task=imagenette_cls,flowers102_cls,galaxy10_cls,pets_seg,pets_det launcher=long -m
 ```
 

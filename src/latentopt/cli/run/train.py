@@ -1,8 +1,8 @@
 """Entrainement d'un neck et d'une tete sur un backbone gele (configs/train.yaml).
 
-    lo train backbone=from_run backbone.run=<run> task=pets_seg
-    lo train backbone=from_run backbone.run=<run> task=imagenette_cls,pets_seg -m
-    lo train backbone=from_run backbone.run=<run> task=pets_det \
+    lo train backbone=internal backbone.name=<run> task=pets_seg
+    lo train backbone=internal backbone.name=<run> task=imagenette_cls,pets_seg -m
+    lo train backbone=internal backbone.name=<run> task=pets_det \
         neck_from=pets_seg-fpn-conv_seg-20261117_090000
 
 Le run ecrit dans results/<run>/downstream/<tache>-<neck>-<tete>-<AAAAMMJJ_HHMMSS>/
@@ -35,8 +35,10 @@ from torch.utils.data import DataLoader
 from latentopt import hub, run
 from latentopt.config import CONFIGS_DIR, register_resolvers
 from latentopt.evaluation.features import CachedFeatures, FeatureStore, collate
+from latentopt.evaluation.metrics import describe
 from latentopt.evaluation.tasks import Task, get_task
-from latentopt.methods import FrozenBackboneModule
+from latentopt.losses import describe_loss
+from latentopt.methods.frozen import RECIPE, FrozenBackboneModule
 from latentopt.models import recipe
 from latentopt.models.contract import (
     count_params,
@@ -69,20 +71,11 @@ def neck_dir(neck_from: str, run_dir: Path) -> Path:
 
 
 def fill_defaults(cfg: DictConfig) -> None:
-    """neck, head et epochs absents -> ceux de la baseline de la tache (ecrits dans la config).
-    Avec `neck_from` (chemin resolu), la config du neck est celle enregistree dans son neck.pt."""
-    task = get_task(cfg.task)
-    with open_dict(cfg):
-        if cfg.get("neck_from"):
-            ckpt = torch.load(Path(cfg.neck_from) / "neck.pt", map_location="cpu",
-                              weights_only=False)  # fmt: skip
+    """Avec `neck_from` (chemin resolu), la config du neck est celle de son neck.pt."""
+    if cfg.get("neck_from"):
+        ckpt = torch.load(Path(cfg.neck_from) / "neck.pt", map_location="cpu", weights_only=False)
+        with open_dict(cfg):
             cfg.neck = ckpt["config"]
-        elif cfg.get("neck") is None:
-            cfg.neck = recipe.load("neck", task.default_neck)
-        if cfg.get("head") is None:
-            cfg.head = recipe.load("head", task.default_head)
-        if cfg.epochs is None:
-            cfg.epochs = task.epochs
 
 
 def cached_datasets(
@@ -144,17 +137,12 @@ def build(cfg: DictConfig) -> tuple[FrozenBackboneModule, DataLoader, DataLoader
     return module, train, val
 
 
-def names(task: Task, neck_from: str | None) -> tuple[str, str]:
-    """Noms du neck et de la tete du run : choix `neck=` / `head=`, sinon ceux de la tache ;
-    avec `neck_from`, le nom du neck repris."""
+def names(neck_from: str | None) -> tuple[str, str]:
+    """Noms du neck et de la tete du run : choix Hydra (ceux de la tache par defaut) ; avec
+    `neck_from`, le nom du neck repris."""
     choices = HydraConfig.get().runtime.choices
-
-    def chosen(group: str, default: str) -> str:
-        choice = choices.get(group)
-        return choice if choice not in (None, "null", "None") else default
-
-    neck = hub.parse_downstream(Path(neck_from).name).neck if neck_from else None
-    return neck or chosen("neck", task.default_neck), chosen("head", task.default_head)
+    neck = hub.parse_downstream(Path(neck_from).name).neck if neck_from else choices.neck
+    return neck, choices.head
 
 
 @hydra.main(version_base="1.3", config_path=CONFIGS_DIR, config_name="train")
@@ -173,7 +161,7 @@ def main(cfg: DictConfig) -> None:
 
     module, train, val = build(cfg)
     task, downstream = module.task, module.downstream
-    neck_name, head_name = names(task, cfg.get("neck_from"))
+    neck_name, head_name = names(cfg.get("neck_from"))
     log.info("%s : neck %s (%s, %s parametres%s), tete %s (%s, %s parametres)",
              task.name, neck_name, type(downstream.neck).__name__,
              f"{count_params(downstream.neck):,}",
@@ -216,7 +204,11 @@ def main(cfg: DictConfig) -> None:
                     val=scores, epochs=cfg.epochs, task=task.name, neck_dir=neck_ref)  # fmt: skip
     results = {
         "task": task.name,
+        "num_classes": task.num_classes,
         "metric": task.primary_metric,
+        "metric_definition": describe(task.metric()),
+        "loss_definition": describe_loss(task.loss),
+        "optimization": RECIPE,
         "val": scores,
         "neck": neck_ref,
         "neck_frozen": module.freeze_neck,
@@ -240,7 +232,7 @@ def main(cfg: DictConfig) -> None:
     }
     hub.write_card(run_dir, results)
     # en dernier : marque le run termine (hub.parts)
-    (run_dir / "results.json").write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    run.write_results(run_dir, results)
     run.mlflow_finish(mlflow, results)
     log.info("%s : val %s = %.4f", task.name, task.primary_metric, scores[task.primary_metric])
 

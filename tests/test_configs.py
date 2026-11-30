@@ -1,6 +1,7 @@
 """Configs Hydra : chaque point d'entree et chaque experience se compose et se resout ;
 la separation " env = machine, slurm/ = ressources Slurm, le reste = resultat " est respectee."""
 
+import importlib
 import re
 from pathlib import Path
 
@@ -8,6 +9,7 @@ import pytest
 from hydra import compose, initialize_config_dir
 from omegaconf import OmegaConf
 
+from latentopt import run
 from latentopt.config import register_resolvers
 from latentopt.data.paths import PROJECT_ROOT
 
@@ -28,6 +30,15 @@ def launcher_of(name: str, overrides: list[str]):
     with initialize_config_dir(config_dir=str(CONFIGS), version_base="1.3"):
         cfg = compose(config_name=name, overrides=overrides, return_hydra_config=True)
     return cfg.env.name, cfg.hydra.launcher
+
+
+BACKBONE_CONFIGS = sorted((CONFIGS / "backbone").glob("*.yaml"))
+
+
+@pytest.mark.parametrize("path", BACKBONE_CONFIGS, ids=lambda p: p.stem)
+def test_backbone_targets_are_importable(path):
+    module, _, attr = OmegaConf.load(path)._target_.rpartition(".")
+    assert hasattr(importlib.import_module(module), attr)
 
 
 def experiments() -> list[str]:
@@ -88,13 +99,44 @@ def test_smoke_train_composes():
 @pytest.mark.parametrize(("name", "exp"), [("pretrain", "smoke"), ("train", "smoke_train")])
 def test_smoke_configs_skip_the_dirty_tree_guard(name, exp):
     # seule exemption du garde-fou git sur le DCE (run.check_launch)
-    assert load(name, [f"experiment={exp}", "env=dce"]).allow_dirty is True
+    assert load(name, [f"experiment={exp}", "env=dce"]).env.allow_dirty is True
+
+
+@pytest.mark.parametrize("env", ["local", "ci", "dce"])
+@pytest.mark.parametrize("name", ENTRY_POINTS)
+def test_dirty_tree_guard_is_on_by_default(name, env):
+    cfg = load(name, [*ENTRY_POINTS[name], f"env={env}"])
+    assert cfg.env.allow_dirty is False and "allow_dirty" not in cfg
+    assert load(name, [*ENTRY_POINTS[name], "env.allow_dirty=true"]).env.allow_dirty is True
+
+
+@pytest.mark.parametrize("mode", [True, False])
+def test_pretrain_writes_the_resolved_grad_checkpointing_in_the_backbone(mode):
+    cfg = OmegaConf.create(
+        OmegaConf.to_container(
+            load("pretrain", ["backbone=vit_s8", "env=ci", f"env.grad_checkpointing={mode}"])
+        )
+    )
+    assert "grad_checkpointing" not in cfg.backbone
+    run.apply_grad_checkpointing(cfg, "cpu")
+    assert cfg.backbone.grad_checkpointing is mode
+
+
+def test_train_requires_a_task():
+    with pytest.raises(Exception, match="task"):
+        load("train", ["backbone=vit_s8"])
+
+
+def test_command_line_wins_over_the_task_baseline():
+    cfg = load("train", ["backbone=vit_s8", "task=pets_seg", "neck=conv_trunk", "epochs=5"])
+    assert cfg.neck._target_.endswith("ConvTrunk") and cfg.head._target_.endswith("ConvSegHead")
+    assert cfg.epochs == 5
 
 
 @pytest.mark.parametrize("task", ["imagenette_cls", "pets_seg", "pets_det"])
 def test_train_composes_for_protocol_tasks(task):
     cfg = load("train", ["backbone=vit_s8", f"task={task}"])
-    assert cfg.get("head") is None and cfg.epochs is None  # remplis au run
+    assert cfg.task == task and cfg.neck and cfg.head and cfg.epochs > 0
 
 
 def test_eval_composes():
@@ -105,6 +147,7 @@ def test_eval_composes():
 ENV_KEYS = {
     "name", "data_root", "results_root", "mlflow", "num_workers", "device", "progress_bar",
     "grad_checkpointing", "compile",  # resultat identique au bruit numerique pres (docs/CONFIGS.md)
+    "allow_dirty",  # garde-fou de lancement : ne change pas le resultat
 }  # fmt: skip
 
 
@@ -211,7 +254,7 @@ def test_train_dir_from_config(fixed_stamp, overrides, num, expected):
 
 
 def test_train_dir_from_config_of_a_pretrained_backbone(fixed_stamp, pretrained):
-    overrides = ["backbone=from_run", f"backbone.run={pretrained}", "task=pets_seg"]
+    overrides = ["backbone=internal", f"backbone.name={pretrained}", "task=pets_seg"]
     assert sweep_subdir("train", overrides) == f"{BB}/downstream/pets_seg-fpn-conv_seg-{DATE}"
 
 

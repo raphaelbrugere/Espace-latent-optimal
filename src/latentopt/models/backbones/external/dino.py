@@ -5,6 +5,9 @@ les poids (`download`, appele par `lo data prepare`) et les charge en lecture se
 dans un TimmViT dont il fixe les reglages imposes par ces poids (ViT-S/8, pas de
 projection : `embed` = token CLS, 384).
 
+Les poids sont ceux de la revision `REVISION` du depot HF (commit epingle : un push sur le
+depot ne change pas silencieusement le backbone de reference).
+
 Poids pre-entraines en 224px : timm reechantillonne les position embeddings (bicubique)
 vers la grille de `img_size`.
 """
@@ -20,6 +23,7 @@ from latentopt.models.backbones.archs.vit import TimmViT
 
 NAME = "dino_vits8"
 REPO, FILE = "timm/vit_small_patch8_224.dino", "model.safetensors"
+REVISION = "35030b73013bb9fcbf66a5b542b96a7e2fd9ec9e"
 
 
 def local_path() -> Path:
@@ -29,7 +33,7 @@ def local_path() -> Path:
 def download() -> Path:
     from huggingface_hub import hf_hub_download
 
-    return Path(hf_hub_download(REPO, FILE, local_dir=models_root() / NAME))
+    return Path(hf_hub_download(REPO, FILE, revision=REVISION, local_dir=models_root() / NAME))
 
 
 def load_into(model: TimmViT, path: Path) -> None:

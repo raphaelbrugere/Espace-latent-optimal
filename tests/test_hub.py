@@ -99,8 +99,8 @@ def test_backbone_run_of_a_train_run(tmp_path):
     assert hub.backbone_run("vit_s8_dino", data="imagenet1k", method="dino") == (
         "imagenet1k-vit_s8_dino-dino-20261116_183012"
     )
-    assert hub.backbone_run("from_run", str(tmp_path / BB)) == BB
-    assert hub.backbone_run("from_run", str(tmp_path / BB / "backbone")) == BB
+    assert hub.backbone_run("internal", str(tmp_path / BB)) == BB
+    assert hub.backbone_run("internal", str(tmp_path / BB / "backbone")) == BB
     assert hub.backbone_run("vit_s8_dino", forced=BB) == BB
     with pytest.raises(ValueError):
         hub.backbone_run("vit_s8_dino", "", "pets_seg-conv_seg-20261117_090000")
@@ -108,22 +108,27 @@ def test_backbone_run_of_a_train_run(tmp_path):
 
 def test_train_dir_names_the_task_the_neck_and_the_head(tmp_path):
     run = str(tmp_path / BB)
-    args = ("from_run", run, "", "none", "none")
+    args = ("internal", run, "", "none", "none")
     date = "20261116_183012"
     assert hub.train_dir(*args, "pets_seg", "embed_norm", "linear") == (
         f"{BB}/downstream/pets_seg-embed_norm-linear-{date}"
     )
-    # neck et tete non choisis : ceux de la baseline de la tache
-    assert hub.train_dir(*args, "pets_seg", None, "null") == (
-        f"{BB}/downstream/pets_seg-fpn-conv_seg-{date}"
-    )
-    assert hub.train_dir(*args, "pets_det", None, None, None, 2).endswith(
+    assert hub.train_dir(*args, "pets_det", "conv_trunk", "soft_argmax", None, 2).endswith(
         f"pets_det-conv_trunk-soft_argmax-{date}_2"
     )
 
 
 def test_train_dir_takes_the_neck_name_of_a_reused_neck(tmp_path):
-    args = ("from_run", str(tmp_path / BB), "", "none", "none", "pets_det", None, "soft_argmax")
+    args = (
+        "internal",
+        str(tmp_path / BB),
+        "",
+        "none",
+        "none",
+        "pets_det",
+        "conv_trunk",
+        "soft_argmax",
+    )
     expected = "pets_det-fpn-soft_argmax-20261116_183012"
     assert hub.train_dir(*args, DS).endswith(expected)
     assert hub.train_dir(*args, f"/autre/{BB}/downstream/{DS}").endswith(expected)

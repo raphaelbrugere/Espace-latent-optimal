@@ -11,7 +11,7 @@ from latentopt.models.contract import count_params, weights_hash
 
 def cfg(env="local", experiment="exp", allow_dirty=False):
     return OmegaConf.create(
-        {"env": {"name": env}, "experiment_name": experiment, "allow_dirty": allow_dirty}
+        {"env": {"name": env, "allow_dirty": allow_dirty}, "experiment_name": experiment}
     )
 
 
@@ -38,7 +38,7 @@ def test_dce_run_with_dirty_tree_is_refused(monkeypatch):
 
 
 def test_dce_dirty_tree_is_not_exempted_by_experiment_name(monkeypatch):
-    # l'exemption des smoke runs est allow_dirty: true dans leur config, pas leur nom
+    # l'exemption des smoke runs est env.allow_dirty: true dans leur config, pas leur nom
     monkeypatch.setenv("SLURM_JOB_ID", "1")
     with pytest.raises(RuntimeError, match="non commite"):
         run.check_launch(cfg("dce", experiment="smoke"), DIRTY)
@@ -48,6 +48,14 @@ def test_dce_dirty_tree_allowed_explicitly(monkeypatch):
     monkeypatch.setenv("SLURM_JOB_ID", "1")
     run.check_launch(cfg("dce", allow_dirty=True), DIRTY)
     run.check_launch(cfg("dce"), CLEAN)
+
+
+def test_eval_skips_the_dirty_tree_guard_but_not_the_slurm_one(monkeypatch):
+    monkeypatch.setenv("SLURM_JOB_ID", "1")
+    run.check_launch(cfg("dce"), DIRTY, check_dirty=False)
+    monkeypatch.delenv("SLURM_JOB_ID")
+    with pytest.raises(RuntimeError, match="hors d'un job Slurm"):
+        run.check_launch(cfg("dce"), DIRTY, check_dirty=False)
 
 
 # --- confirm_pushed ----------------------------------------------------------------------
@@ -239,7 +247,7 @@ def test_git_info_structure():
 def test_prepare_writes_resolved_config_and_git(tmp_path, monkeypatch):
     monkeypatch.setattr(run, "git_info", lambda: DIRTY)
     c = OmegaConf.create(
-        {"env": {"name": "local"}, "experiment_name": "e", "allow_dirty": False,
+        {"env": {"name": "local", "allow_dirty": False}, "experiment_name": "e",
          "a": 2, "b": "${a}"}
     )  # fmt: skip
     git = run.prepare(c, tmp_path / "r")
@@ -277,7 +285,7 @@ def test_save_backbone_records_hash_and_results(tmp_path, pyramid):
     pyramid.train()
     payload = run.save_backbone(tmp_path, pyramid, epochs=3, final_metrics={"x": 1.0})
     on_disk = json.loads((tmp_path / "results.json").read_text(encoding="utf-8"))
-    assert payload == on_disk
+    assert on_disk == {"format": run.RESULTS_FORMAT, **payload}  # `format` : disque seulement
     assert on_disk["backbone_sha256"] == weights_hash(pyramid)
     assert on_disk["backbone_params"] == count_params(pyramid)
     assert on_disk["epochs"] == 3 and on_disk["final_metrics"] == {"x": 1.0}
@@ -295,9 +303,9 @@ def mlflow_cfg(tmp_path, enabled=True):
                 "name": "local",
                 "results_root": (tmp_path / "results").as_posix(),
                 "mlflow": enabled,
+                "allow_dirty": False,
             },
             "experiment_name": "exp",
-            "allow_dirty": False,
             "method": {"lr": 0.002, "blocks": [2, 5]},
         }
     )

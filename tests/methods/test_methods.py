@@ -3,9 +3,16 @@ backbone gele (le backbone ne bouge jamais)."""
 
 import pytest
 import torch
+from hydra import compose, initialize_config_dir
+from hydra.utils import instantiate
+from omegaconf import OmegaConf
 from PIL import Image
+from torchvision.transforms import v2
 
+from latentopt.cli.run.pretrain import views_transform
+from latentopt.config import CONFIGS_DIR, register_resolvers
 from latentopt.evaluation.tasks import get_task
+from latentopt.losses import SIGReg
 from latentopt.methods import FrozenBackboneModule, LeJEPA, MultiViewTransform, build_optimizer
 from latentopt.models.contract import weights_hash
 
@@ -31,6 +38,54 @@ def test_multiview_views_are_independent_draws():
     assert not torch.equal(views[0], views[1])
 
 
+def load_pretrain():
+    register_resolvers()
+    with initialize_config_dir(config_dir=str(CONFIGS_DIR), version_base="1.3"):
+        cfg = compose(config_name="pretrain", overrides=["backbone=vit_s8", "data=synthetic"])
+    return OmegaConf.create(OmegaConf.to_container(cfg, resolve=True))
+
+
+def legacy_augment(size):
+    """Composition d'origine, ecrite en dur avant d'etre configurable."""
+    return v2.Compose(
+        [
+            v2.RandomResizedCrop(size, scale=(0.08, 1.0)),
+            v2.RandomApply([v2.ColorJitter(0.8, 0.8, 0.8, 0.2)], p=0.8),
+            v2.RandomGrayscale(p=0.2),
+            v2.RandomApply([v2.GaussianBlur(kernel_size=7, sigma=(0.1, 2.0))]),
+            v2.RandomApply([v2.RandomSolarize(threshold=128)], p=0.2),
+            v2.RandomHorizontalFlip(),
+            v2.ToImage(),
+            v2.ToDtype(torch.float32, scale=True),
+        ]
+    )
+
+
+def test_default_config_augment_reproduces_the_legacy_composition():
+    cfg = load_pretrain()
+    cfg.data.img_size = 32
+    new = views_transform(cfg)
+    assert repr(new.augment) == repr(legacy_augment(32))
+    rng = torch.Generator().manual_seed(0)
+    arr = (torch.rand(64, 48, 3, generator=rng) * 255).to(torch.uint8).numpy()
+    img = Image.fromarray(arr)
+    for seed in range(5):
+        torch.manual_seed(seed)
+        old = torch.stack([legacy_augment(32)(img) for _ in range(cfg.method.num_views)])
+        torch.manual_seed(seed)
+        got, _ = new(img, 0)
+        assert torch.equal(old, got)
+
+
+def test_multiview_fingerprint_follows_the_augmentation_parameters():
+    base = MultiViewTransform(size=32)
+    assert base.fingerprint() == MultiViewTransform(size=32).fingerprint()
+    assert base.fingerprint() != MultiViewTransform(size=32, blur_p=0.1).fingerprint()
+    assert base.fingerprint() != MultiViewTransform(size=32, blur_kernel_size=5).fingerprint()
+    assert base.fingerprint() != MultiViewTransform(size=32, jitter={"hue": 0.1}).fingerprint()
+    assert base.fingerprint() != MultiViewTransform(size=64).fingerprint()
+
+
 # --- LeJEPA ------------------------------------------------------------------------------
 
 
@@ -52,6 +107,30 @@ def test_lejepa_loss_combines_sigreg_and_invariance(pyramid):
     expected = 0.1 * out["sigreg_loss"] + 0.9 * out["inv_loss"]
     assert torch.allclose(out["loss"], expected)
     assert all(torch.isfinite(v) for v in out.values())
+
+
+def test_default_config_model_matches_the_legacy_construction(pyramid):
+    cfg = load_pretrain()
+    torch.manual_seed(0)
+    new = instantiate(cfg.method.model)(backbone=pyramid.train())
+    torch.manual_seed(0)
+    legacy = LeJEPA(pyramid.train(), proj_dim=16, hidden_dim=2048, lamb=0.02, num_probe_classes=3)
+    assert OmegaConf.to_container(cfg.method.model.sigreg)["num_slices"] == 256
+    assert isinstance(new.sigreg, SIGReg)
+    assert str(new.projector) == str(legacy.projector)
+    assert weights_hash(new.projector) == weights_hash(legacy.projector)
+
+
+def test_projector_depth_and_norm_are_configurable(pyramid):
+    deep = LeJEPA(pyramid.train(), proj_dim=4, hidden_dim=8, hidden_layers=3, proj_norm="layernorm")
+    assert sum(isinstance(m, torch.nn.Linear) for m in deep.projector.modules()) == 4
+    assert any(isinstance(m, torch.nn.LayerNorm) for m in deep.projector.modules())
+    plain = LeJEPA(pyramid.train(), proj_dim=4, hidden_dim=8, proj_norm="none")
+    assert not any(
+        isinstance(m, torch.nn.modules.batchnorm._NormBase) for m in plain.projector.modules()
+    )
+    with pytest.raises(ValueError, match="proj_norm inconnue"):
+        LeJEPA(pyramid.train(), proj_norm="inconnue")
 
 
 def test_lejepa_invariance_is_zero_for_identical_views(lejepa):
@@ -104,6 +183,14 @@ def test_build_optimizer_warmup_then_cosine(lejepa):
     assert lrs[-1] == pytest.approx(1e-3, rel=1e-3)  # eta_min absolu
 
 
+def test_build_optimizer_betas_and_warmup_start_factor(lejepa):
+    opt, _ = build_optimizer(lejepa, 10, 2, lr=1e-3, betas=(0.8, 0.95), warmup_start_factor=0.5)
+    assert opt.param_groups[0]["betas"] == (0.8, 0.95)
+    assert opt.param_groups[0]["lr"] == pytest.approx(5e-4)
+    default, _ = build_optimizer(lejepa, 10, 2)
+    assert default.param_groups[0]["betas"] == (0.9, 0.999)
+
+
 def test_build_optimizer_weight_decay_per_group(lejepa):
     opt, _ = build_optimizer(lejepa, 10, 1, weight_decay=0.05, probe_weight_decay=1e-7)
     assert [g["weight_decay"] for g in opt.param_groups] == [0.05, 1e-7]
@@ -123,6 +210,13 @@ def frozen(pyramid, recipe_head):
     torch.manual_seed(0)
     head = recipe_head("linear", pyramid, 10)
     return FrozenBackboneModule(pyramid, head, get_task("synthetic_cls"))
+
+
+def test_frozen_default_betas_are_the_adamw_defaults(frozen):
+    """La valeur ecrite dans configs/train.yaml est celle qu'AdamW utilisait sans l'ecrire."""
+    reference = torch.optim.AdamW([torch.nn.Parameter(torch.zeros(1))]).defaults["betas"]
+    in_yaml = tuple(OmegaConf.load(f"{CONFIGS_DIR}/train.yaml").optimizer.betas)
+    assert frozen.betas == reference == in_yaml
 
 
 def test_frozen_backbone_stays_in_eval_and_without_grad(frozen):

@@ -41,13 +41,13 @@ def test_pool_source_is_the_pretraining_function_of_its_dataset(name):
 
 
 @pytest.mark.parametrize("name", POOLS)
-def test_probe_matches_a_classification_task(name):
+def test_probe_matches_a_classification_task(name, baseline):
     cfg = pool(name)
     if cfg.probe_task is None:  # pas de sonde : pas de classes non plus
         assert cfg.num_probe_classes is None
         return
     task = tasks.get_task(cfg.probe_task)
-    assert task.default_head == "linear", "la sonde en ligne est une classification"
+    assert baseline(cfg.probe_task)[1] == "linear", "la sonde en ligne est une classification"
     assert cfg.num_probe_classes == task.num_classes
 
 

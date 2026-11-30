@@ -5,10 +5,11 @@
 #   lo train experiment=smoke_train task=synthetic_cls,synthetic_seg,synthetic_det -m
 defaults:
   - override /backbone: vit_s8
+  - override /task: synthetic_cls
 
 experiment_name: smoke
-allow_dirty: true # smoke run : pas de garde-fou git sur le DCE (run.check_launch)
-task: synthetic_cls
+env:
+  allow_dirty: true # smoke run : pas de garde-fou git sur le DCE
 epochs: 2
 max_steps_per_epoch: 3
 batch_size: 8

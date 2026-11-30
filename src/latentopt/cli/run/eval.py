@@ -32,7 +32,7 @@ def main(cfg: DictConfig) -> None:
     # scores, sans rien ecrire (results/.eval/<date>/ ne garde que run.log) ; run.prepare(), plus
     # bas, les rappelle pour chaque evaluation et ecrit config/git/lineage dans son dossier eval/.
     run.quiet_libraries()
-    run.check_launch(cfg, run.git_info())
+    run.check_launch(cfg, run.git_info(), check_dirty=False)
     # lightning_settings ne sert qu'a sa validation (precision connue, pas fp16 sur CPU, pas bf16
     # sans bf16 materiel) ; son resultat est ignore, l'evaluation n'utilise pas de Trainer.
     run.lightning_settings(cfg.env.device, cfg.precision)
@@ -48,7 +48,7 @@ def main(cfg: DictConfig) -> None:
     )
     for trained, entry in results.items():
         eval_dir = trained / hub.EVAL / hub.eval_name(cfg.split, hub.stamp())
-        git = run.prepare(cfg, eval_dir)
+        git = run.prepare(cfg, eval_dir, check_dirty=False)
         mlflow = run.mlflow_logger(cfg, "eval", eval_dir, git)
         run.mlflow_finish(mlflow, entry)
         if mlflow is not None:

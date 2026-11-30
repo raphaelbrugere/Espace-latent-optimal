@@ -66,6 +66,11 @@ def square(size: int) -> v2.Compose:
     return v2.Compose([Resize([size, size]), ToFloatImage()])
 
 
+def digest(text: str) -> str:
+    """Empreinte courte (12 caracteres hexadecimaux) d'un texte : celle des pipelines."""
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
 def steps(t: v2.Transform | None) -> str:
     """Etapes d'un transform sur une ligne, `Compose` aplatis : "A > B > C"."""
     if t is None:
@@ -155,7 +160,7 @@ class Pipeline:
     def fingerprint(self) -> str:
         """Empreinte du repr (chaque etape et ses parametres) : change des que le traitement
         change, donc des que les features ou les scores peuvent changer."""
-        return hashlib.sha256(repr(self).encode()).hexdigest()[:12]
+        return digest(repr(self))
 
 
 def collate_native(batch: list[tuple[Tensor, Tensor]]) -> tuple[Tensor, list[Tensor]]:

@@ -1,0 +1,6 @@
+# @package _global_
+defaults:
+  - override /neck: embed_norm
+  - override /head: linear
+epochs: 20
+task: galaxy10_cls

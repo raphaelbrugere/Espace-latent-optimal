@@ -102,7 +102,7 @@ class Galaxy10(DownloadableDataset):
 
         def compute() -> splits.Computed:
             source = Galaxy10Source(root)
-            meta = {"repo": REPO, "revision": REVISION, "seed": 0}
+            meta = {"repo": REPO, "revision": REVISION, "seed": 0, "fracs": splits.STRATIFIED_FRACS}
             indices = splits.stratified(source.labels())
             return splits.Computed(indices=indices, ids=source.ids(), meta=meta)
 

@@ -5,8 +5,7 @@ docs/DATASETS.md), plus trois taches synthetiques pour le smoke run (64px). Chaq
 declare sa preparation des images (`prepare`, protocole) et son augmentation a
 l'entrainement des tetes (`augment`, None = aucune) : voir data/transforms.py.
 
-`default_neck`, `default_head` et `epochs` forment le couple neck + tete de la baseline : choix par
-defaut, remplacables (`neck=...`, `head=...`, `epochs=...`), contrairement au protocole.
+Le couple neck + tete de la baseline et ses epochs ne sont pas ici : configs/task/<tache>.yaml.
 """
 
 from collections.abc import Callable
@@ -40,9 +39,6 @@ class Task:
     train_pipeline: T.Pipeline  # avec l'augmentation de la tache, s'il y en a une
     loss: Callable
     metric: Callable  # () -> metrique vierge
-    default_neck: str  # neck de la baseline : configs/neck/<nom>.yaml
-    default_head: str  # tete de la baseline : configs/head/<nom>.yaml
-    epochs: int  # epochs de la baseline
     collate_fn: Callable | None = None  # split d'eval seulement
 
     def dataset(self, split: str, train: bool = False) -> Any:
@@ -54,7 +50,6 @@ def classification(
     dataset: str,
     num_classes: int,
     prepare: v2.Transform,
-    epochs: int,
     metric: str | None = None,
     augment: v2.Transform | None = None,
 ) -> Task:
@@ -68,9 +63,6 @@ def classification(
         train_pipeline=T.Pipeline(prepare, augment),
         loss=F.cross_entropy,
         metric=partial(M.BalancedAccuracy, num_classes) if balanced else M.Top1,
-        default_neck="embed_norm",
-        default_head="linear",
-        epochs=epochs,
     )
 
 
@@ -79,7 +71,6 @@ def segmentation(
     dataset: str,
     num_classes: int,
     size: int,
-    epochs: int,
     augment: v2.Transform | None = None,
 ) -> Task:
     """Image en carre ; a l'evaluation, le masque garde sa resolution d'origine."""
@@ -92,9 +83,6 @@ def segmentation(
         train_pipeline=T.Pipeline(T.square(size), augment),
         loss=segmentation_loss,
         metric=partial(M.MeanIoU, num_classes),
-        default_neck="fpn",
-        default_head="conv_seg",
-        epochs=epochs,
         collate_fn=T.collate_native,
     )
 
@@ -104,7 +92,6 @@ def detection(
     dataset: str,
     num_classes: int,
     size: int,
-    epochs: int,
     augment: v2.Transform | None = None,
 ) -> Task:
     return Task(
@@ -116,23 +103,20 @@ def detection(
         train_pipeline=T.Pipeline(T.square(size), augment),
         loss=detection_loss,
         metric=M.LocalizationAccuracy,
-        default_neck="conv_trunk",
-        default_head="soft_argmax",
-        epochs=epochs,
     )
 
 
 TASKS = {
     t.name: t
     for t in (
-        classification("imagenette_cls", "imagenette", 10, T.center_crop(SIZE), 20),
-        classification("flowers102_cls", "flowers102", 102, T.center_crop(SIZE), 30),
-        classification("galaxy10_cls", "galaxy10", 10, T.square(SIZE), 20, "balanced_acc"),
-        segmentation("pets_seg", "oxford_pets", 3, SIZE, 30, augment=T.hflip()),
-        detection("pets_det", "oxford_pets", 2, SIZE, 30, augment=T.hflip()),
-        classification("synthetic_cls", "synthetic", 10, T.center_crop(SMOKE_SIZE), 20),
-        segmentation("synthetic_seg", "synthetic", 3, SMOKE_SIZE, 30, augment=T.hflip()),
-        detection("synthetic_det", "synthetic", 2, SMOKE_SIZE, 30, augment=T.hflip()),
+        classification("imagenette_cls", "imagenette", 10, T.center_crop(SIZE)),
+        classification("flowers102_cls", "flowers102", 102, T.center_crop(SIZE)),
+        classification("galaxy10_cls", "galaxy10", 10, T.square(SIZE), "balanced_acc"),
+        segmentation("pets_seg", "oxford_pets", 3, SIZE, augment=T.hflip()),
+        detection("pets_det", "oxford_pets", 2, SIZE, augment=T.hflip()),
+        classification("synthetic_cls", "synthetic", 10, T.center_crop(SMOKE_SIZE)),
+        segmentation("synthetic_seg", "synthetic", 3, SMOKE_SIZE, augment=T.hflip()),
+        detection("synthetic_det", "synthetic", 2, SMOKE_SIZE, augment=T.hflip()),
     )
 }
 

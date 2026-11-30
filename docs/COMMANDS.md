@@ -82,10 +82,10 @@ ses entraînements downstream et de leurs évaluations, et son dépôt Hugging F
 
 ```bash
 # une tâche, sur un de nos backbones
-uv run lo train backbone=from_run backbone.run=<run> task=pets_seg launcher=long -m
+uv run lo train backbone=internal backbone.name=<run> task=pets_seg launcher=long -m
 
 # les 5 tâches, un job chacune
-uv run lo train backbone=from_run backbone.run=<run> \
+uv run lo train backbone=internal backbone.name=<run> \
     task=imagenette_cls,flowers102_cls,galaxy10_cls,pets_seg,pets_det launcher=long -m
 
 # référence DINO (poids externes), mêmes 5 tâches ; backbone_run fixé pour que les 5 jobs
@@ -95,20 +95,20 @@ uv run lo train backbone=vit_s8_dino experiment_name=dino backbone_data=imagenet
     task=imagenette_cls,flowers102_cls,galaxy10_cls,pets_seg,pets_det launcher=long -m
 
 # un autre neck ou une autre tête, ou d'autres réglages
-uv run lo train backbone=from_run backbone.run=<run> task=pets_seg neck=fpn neck.channels=128 head=conv_seg epochs=50 launcher=long -m
+uv run lo train backbone=internal backbone.name=<run> task=pets_seg neck=fpn neck.channels=128 head=conv_seg epochs=50 launcher=long -m
 
 # une tête sur un neck déjà entraîné (gelé) : seule la tête apprend
-uv run lo train backbone=from_run backbone.run=<run> task=pets_det head=soft_argmax neck_from=pets_seg-fpn-conv_seg-<AAAAMMJJ_HHMMSS> launcher=long -m
+uv run lo train backbone=internal backbone.name=<run> task=pets_det head=soft_argmax neck_from=pets_seg-fpn-conv_seg-<AAAAMMJJ_HHMMSS> launcher=long -m
 
 # sans cache de features : backbone appliqué à la volée (voir plus bas)
-uv run lo train backbone=from_run backbone.run=<run> task=pets_seg cache_features=false launcher=long -m
+uv run lo train backbone=internal backbone.name=<run> task=pets_seg cache_features=false launcher=long -m
 
 # reprendre un entraînement interrompu : mêmes règles que pour lo pretrain (nouveau dossier
 # downstream/<...> daté, resumed_from dans results.json, ancien dossier laissé sans results.json)
-uv run lo train backbone=from_run backbone.run=<run> task=pets_seg resume=<run>/downstream/<dossier>/checkpoints/last.ckpt launcher=long -m
+uv run lo train backbone=internal backbone.name=<run> task=pets_seg resume=<run>/downstream/<dossier>/checkpoints/last.ckpt launcher=long -m
 ```
 
-Sans précision, le neck, la tête et le nombre d'epochs sont ceux de la baseline de chaque tâche.
+Sans précision, le neck, la tête et le nombre d'epochs sont ceux de la baseline de la tâche ([CONFIGS.md](CONFIGS.md#task--la-baseline-de-chaque-tâche)).
 
 Sortie, dans le dossier du backbone `results/<run>/` ([docs/HUB.md](HUB.md)) :
 `downstream/<tâche>-<neck>-<tête>-<AAAAMMJJ_HHMMSS>/` : `neck.pt`, `head.pt`, `results.json` (score val,
@@ -197,9 +197,9 @@ Après `datasets` ou `models`, relancer la section 2.
 
 - **`-m` : après tous les overrides, ou avant tous : pas au milieu.**
 - **Arbre git non commité.** `lo pretrain` et `lo train` sur le DCE (job Slurm ou session `srun`)
-  refusent de partir si des fichiers ne sont pas commités (CONTRIBUTING.md). `allow_dirty=true`
-  lève ce garde-fou, en connaissance de cause. Les configs smoke mettent `allow_dirty: true`, et
-  `lo eval` l'a à `true` par défaut (`configs/eval.yaml`).
+  refusent de partir si des fichiers ne sont pas commités (CONTRIBUTING.md). `env.allow_dirty=true`
+  lève ce garde-fou, en connaissance de cause. Les configs smoke la surchargent à `true`. `lo eval`
+  n'a pas ce garde-fou : une évaluation n'entraîne rien.
 - **La précision.** fp16 par défaut : il marche sur tout GPU. Le bf16 exige un GPU Ampere ou plus
   récent ; sur un GPU plus ancien, le run s'arrête au démarrage. `launcher=long` ne sert que des
   GPU compatibles. Le fp16 n'est pas disponible sur CPU.

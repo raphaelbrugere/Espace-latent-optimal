@@ -13,7 +13,7 @@ n'ecrase jamais ce que d'autres ont publie. Si quelqu'un publie pendant le push,
 refuse le commit : relancer le push.
 
 Prerequis : `hf auth login` (token Write pour publier). `pull` est rarement necessaire : un
-nom passe a la place d'un chemin (backbone.run=<run>, downstream=[<run>/downstream/...]) est
+nom passe a la place d'un chemin (backbone.name=<run>, downstream=[<run>/downstream/...]) est
 telecharge automatiquement s'il manque en local.
 """
 

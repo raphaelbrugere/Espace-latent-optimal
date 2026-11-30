@@ -5,7 +5,7 @@ avec `groupe=fichier`, et on surcharge une clé avec `groupe.clé=valeur`.
 
 ```bash
 lo pretrain backbone=vit_s8 data=imagenette method.epochs=100
-lo train backbone=from_run backbone.run=<run> task=pets_seg neck=fpn neck.channels=128 head=conv_seg
+lo train backbone=internal backbone.name=<run> task=pets_seg neck=fpn neck.channels=128 head=conv_seg
 ```
 
 Règle, vérifiée par `tests/test_configs.py` :
@@ -20,9 +20,9 @@ Règle, vérifiée par `tests/test_configs.py` :
 
 | Fichier | Commande | Groupes choisis | Clés propres |
 |---|---|---|---|
-| `pretrain.yaml` | `lo pretrain` | `backbone` (obligatoire), `method` (`lejepa`), `data` (`imagenette`), `env` (`local`), `launcher`, `experiment` | `seed`, `experiment_name`, `resume`, `allow_dirty`, `trainer.*` |
-| `train.yaml` | `lo train` | `backbone` (obligatoire), `neck`, `head` (ceux de la tâche), `env`, `launcher`, `experiment` | `task` (obligatoire), `experiment_name`, `neck_from`, `seed`, `epochs`, `max_steps_per_epoch`, `batch_size`, `precision`, `optimizer.*`, `cache_features`, `backbone_run`, `backbone_data`, `backbone_method`, `resume`, `allow_dirty`, `trainer.*` |
-| `eval.yaml` | `lo eval` | `env`, `launcher` | `downstream` (obligatoire), `split`, `cache_features`, `precision`, `batch_size`, `experiment_name`, `allow_dirty` |
+| `pretrain.yaml` | `lo pretrain` | `backbone` (obligatoire), `method` (`lejepa`), `data` (`imagenette`), `env` (`local`), `launcher`, `experiment` | `seed`, `experiment_name`, `resume`, `trainer.*` |
+| `train.yaml` | `lo train` | `backbone` et `task` (obligatoires), `neck` et `head` (ceux de la tâche, écrits par `task/`), `env`, `launcher`, `experiment` | `experiment_name`, `neck_from`, `seed`, `epochs`, `max_steps_per_epoch`, `batch_size`, `precision`, `optimizer.*`, `cache_features`, `backbone_run`, `backbone_data`, `backbone_method`, `resume`, `trainer.*` |
+| `eval.yaml` | `lo eval` | `env`, `launcher` | `downstream` (obligatoire), `split`, `cache_features`, `precision`, `batch_size`, `experiment_name` |
 
 ## `backbone/` : l'extracteur de features
 
@@ -35,25 +35,27 @@ img_size: ${oc.select:data.img_size,128} # celle du pool en pré-entraînement, 
 embed_dim: 512 # projection après le pooling ; null = token CLS
 blocks: [2, 5, 8, 11] # blocs exposés comme cartes de features
 drop_path_rate: 0.1
-grad_checkpointing: false # lo pretrain y écrit env.grad_checkpointing, résolu
 ```
 
 | Fichier | Rôle | Clés |
 |---|---|---|
 | `vit_s8.yaml` | ViT-S/8 à poids aléatoires, baseline | celles ci-dessus |
-| `vit_s8_dino.yaml` | ViT-S/8 aux poids DINO (référence externe) | `img_size`, `blocks`, `drop_path_rate`, `grad_checkpointing` |
-| `from_run.yaml` | backbone d'un de nos pré-entraînements | `run` : dossier du run, absolu ou relatif à la racine (obligatoire) |
+| `vit_s8_dino.yaml` | ViT-S/8 aux poids DINO (référence externe) | `img_size`, `blocks`, `drop_path_rate` |
+| `internal.yaml` | backbone d'un de nos pré-entraînements | `name` : nom du backbone, ou son dossier `results/<nom>` (absolu, ou relatif à la racine) (obligatoire) |
 
 ## `method/` : la méthode de pré-entraînement
 
 | Clé (`lejepa.yaml`) | Rôle |
 |---|---|
-| `model.proj_dim`, `model.hidden_dim` | projecteur MLP (sortie, couches cachées) |
+| `model.proj_dim`, `model.hidden_dim` | projecteur MLP (dimension de sortie, largeur des couches cachées) |
+| `model.hidden_layers`, `model.proj_norm` | nombre de couches cachées du projecteur ; normalisation du projecteur après chacune (`batchnorm`, `layernorm` ou `none`) |
 | `model.lamb` | poids de SIGReg ; `1 - lamb` pour l'invariance |
+| `model.sigreg` | `SIGReg` : `knots`, `num_slices`, `domain` |
 | `num_views` | vues augmentées par image |
+| `augment.*` | paramètres des augmentations des vues (recadrage, `jitter` de couleur à clés nommées, niveaux de gris, flou dont `blur_kernel_size`, solarisation, flip) ; l'ordre des étapes est fixé dans `MultiViewTransform` |
 | `epochs`, `batch_size`, `warmup_epochs`, `max_steps_per_epoch` | durée et taille des pas |
 | `precision` | `fp16`, `bf16` ou `fp32` |
-| `optimizer.*` | `lr`, `weight_decay`, `eta_min`, et ceux de la sonde (`probe_lr`, `probe_weight_decay`) |
+| `optimizer.*` | `lr`, `weight_decay`, `betas`, `warmup_start_factor`, `eta_min`, et ceux de la sonde (`probe_lr`, `probe_weight_decay`) |
 
 ## `data/` : le pool de pré-entraînement
 
@@ -77,11 +79,29 @@ aval ne passent pas par ce groupe : ils sont choisis par `task=`.
 
 Seul `imagenette` suit le protocole ; aucun pool ne contient de test (voir [DATASETS.md](DATASETS.md)).
 
+## `task/` : la baseline de chaque tâche
+
+Un fichier par tâche du registre, `task=pets_seg` le choisit : il écrit le neck, la tête et les epochs de la
+baseline. Le nom du fichier est celui de la tâche, écrit aussi dans la clé `task` de la config sauvegardée.
+
+```yaml
+# task/pets_seg.yaml
+# @package _global_
+defaults:
+  - override /neck: fpn
+  - override /head: conv_seg
+epochs: 30
+task: pets_seg
+```
+
+`neck=…`, `head=…` et `epochs=…` en ligne de commande l'emportent. Le protocole (taille, pipelines d'images, loss,
+métrique, nombre de classes) n'est pas ici : il est fixe, dans `evaluation/tasks.py`.
+
 ## `neck/` et `head/` : ce qu'on entraîne sur le backbone gelé
 
 Un neck adapte les features du backbone (vecteur ou carte), une tête produit la sortie de la tâche. Chaque
 config porte un nom : c'est la partie `<neck>` ou `<tête>` du dossier `downstream/<tâche>-<neck>-<tête>-<date>/`
-([HUB.md](HUB.md)). Sans `neck=` ni `head=`, `lo train` prend ceux de la baseline de la tâche ;
+([HUB.md](HUB.md)). Sans `neck=` ni `head=`, `lo train` prend ceux de la baseline de la tâche (voir `task/`) ;
 `neck_from=<tâche>-<neck>-<tête>-<date>` reprend le neck d'un entraînement précédent, gelé, et seule la tête apprend.
 
 ```yaml
@@ -107,12 +127,6 @@ Note sur `fpn` : sur des cartes iso-stride (ViT simple), la pyramide dégénère
 | `conv_seg` | `ConvSegHead` | carte |
 | `soft_argmax` | `SoftArgmaxDecoder` | carte |
 
-| Tâches | Neck et tête par défaut |
-|---|---|
-| classification | `embed_norm` + `linear` |
-| segmentation | `fpn` + `conv_seg` |
-| détection | `conv_trunk` + `soft_argmax` |
-
 Les dimensions (`feature_info`, `embed_dim`, `in_dim`, `num_classes`) sont fournies à l'exécution. Une variante
 (`neck.channels=128`) garde le nom de sa config ; une variante retenue mérite son propre fichier. Les paramètres
 du neck et de la tête sont comptés séparément dans `results.json`.
@@ -124,7 +138,8 @@ du neck et de la tête sont comptés séparément dans `results.json`.
 | `data_root`, `results_root` | emplacement des données et des résultats |
 | `mlflow` | base MLflow par run ; `false` = désactivé ([MLFLOW.md](MLFLOW.md#limites) pour `MLFLOW_TRACKING_URI`) |
 | `num_workers`, `device`, `progress_bar` | DataLoader, matériel, affichage |
-| `grad_checkpointing` | recalcule les activations du backbone au backward dans `lo pretrain` : moins de mémoire GPU, plus lent, même résultat. `false` par défaut ; `auto` sur `dce` : activé sur un GPU de moins de 20 Go (pourquoi ce seuil : [slurm/README.md](../slurm/README.md#nœuds-gpu), Mémoire GPU). La valeur résolue est écrite dans `backbone.grad_checkpointing` de `config.yaml` |
+| `grad_checkpointing` | recalcule les activations du backbone au backward dans `lo pretrain` : moins de mémoire GPU, plus lent, même résultat. `false` par défaut ; `auto` sur `dce` : activé sur un GPU de moins de 20 Go (pourquoi ce seuil : [slurm/README.md](../slurm/README.md#nœuds-gpu), Mémoire GPU). `lo pretrain` écrit la valeur résolue dans `backbone.grad_checkpointing` de `config.yaml` (les yaml de backbone n'ont pas cette clé) |
+| `allow_dirty` | `true` : autorise un run sur le DCE avec un arbre git non commité (garde-fou de CONTRIBUTING.md). `false` par défaut ; les configs smoke la surchargent à `true` ; `lo eval` n'a pas ce garde-fou |
 | `compile` | `torch.compile` du backbone dans `lo pretrain` : `auto` (défaut) s'il tourne sur GPU avec Triton et un compilateur C, `true` l'exige (erreur au démarrage sinon ; défaut de `dce`), `false` jamais. Au bruit numérique près, sans effet sur le résultat ; l'état réel est noté dans `results.json` (`compiled`) |
 
 Fichiers : `local.yaml` (machine personnelle), `ci.yaml` (GitHub Actions, CPU), `dce.yaml` (nœud du DCE).
@@ -145,4 +160,4 @@ Un fichier qui fixe les groupes (`override /data: …`) et surcharge les clés d
 |---|---|
 | `vit_lejepa_imagenette.yaml` | baseline, référence de toutes les expériences (800 epochs, bf16) |
 | `smoke.yaml` | `lo pretrain` minuscule, données synthétiques, avant un job long |
-| `smoke_train.yaml` | `lo train` minuscule sur une tâche synthétique |
+| `smoke_train.yaml` | `lo train` minuscule sur une tâche synthétique (`task=` en choisit une autre) |

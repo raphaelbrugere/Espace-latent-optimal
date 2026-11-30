@@ -1,8 +1,13 @@
 """Losses supervisees des tetes downstream (baselines ; libres d'etre remplacees)."""
 
+from collections.abc import Callable
+
 import torch.nn.functional as F
 from torch import Tensor
 from torchvision.ops import generalized_box_iou_loss
+
+L1_WEIGHT = 5  # ponderations DETR de la loss de detection
+GIOU_WEIGHT = 2
 
 
 def resize_logits(logits: Tensor, size: tuple[int, int]) -> Tensor:
@@ -20,10 +25,25 @@ def segmentation_loss(logits: Tensor, target: Tensor) -> Tensor:
 
 
 def detection_loss(out: dict[str, Tensor], target: dict[str, Tensor]) -> Tensor:
-    """CE (classe) + 5*L1 + 2*GIoU (boite), ponderations DETR."""
+    """CE (classe) + L1_WEIGHT*L1 + GIOU_WEIGHT*GIoU (boite), ponderations DETR."""
     box = out["box"].float()
     return (
         F.cross_entropy(out["logits"].float(), target["label"])
-        + 5 * F.l1_loss(box, target["box"])
-        + 2 * generalized_box_iou_loss(box, target["box"], reduction="mean")
+        + L1_WEIGHT * F.l1_loss(box, target["box"])
+        + GIOU_WEIGHT * generalized_box_iou_loss(box, target["box"], reduction="mean")
     )
+
+
+_DEFINITIONS = {
+    F.cross_entropy: {"name": "cross_entropy"},
+    segmentation_loss: {"name": "cross_entropy", "resize": "bilinear"},
+    detection_loss: {
+        "name": "cross_entropy + l1 + giou",
+        "weights": {"cross_entropy": 1, "l1": L1_WEIGHT, "giou": GIOU_WEIGHT},
+    },
+}
+
+
+def describe_loss(loss: Callable) -> dict:
+    """Definition d'une loss pour results.json (comme `evaluation.metrics.describe`)."""
+    return _DEFINITIONS.get(loss, {"name": getattr(loss, "__name__", type(loss).__name__)})

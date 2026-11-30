@@ -75,9 +75,12 @@ invalide).
 |---|---|
 | `neck.pt` | `state_dict`, `params`, `seed`, `argv`, `backbone_sha256`, `neck_sha256`, `config` ; absent avec `neck_from` |
 | `head.pt` | `state_dict` (la tête seule), `params`, `seed`, `argv`, `backbone_sha256`, `neck_sha256`, `neck_dir` (dossier du neck, relatif au dossier du backbone) |
-| `downstream/…/results.json` | scores val, `params` : `{"neck", "head"}` comptés séparément, `backbone_params`, `neck` (dossier du neck : le sien, ou celui repris), `neck_frozen`, `names`, `classes`, commit |
-| `eval/…/results.json` | `split`, score, métriques, paramètres du backbone, du neck et de la tête, violations |
+| `backbone/results.json` | `format`, empreinte et paramètres du backbone, epochs, pas, précision, métriques finales, commit, `pipelines.pretrain` (empreinte des augmentations des vues) |
+| `downstream/…/results.json` | `format`, scores val, `params` : `{"neck", "head"}` comptés séparément, `backbone_params`, `neck` (dossier du neck : le sien, ou celui repris), `neck_frozen`, `names`, `classes`, `pipelines` (empreintes des augmentations), `num_classes`, `metric_definition` (classe de la métrique et ses paramètres, ex. seuils d'IoU), `loss_definition` (loss et ses pondérations, ex. détection : `cross_entropy + l1 + giou`), `optimization` (recette d'optimisation), commit |
+| `eval/…/results.json` | `format`, `split`, score, `num_classes`, `metric_definition`, `loss_definition`, métriques, paramètres du backbone, du neck et de la tête, violations |
 | `README.md` | fiche du dossier (`hub.write_card`), écrite à la fin du run : `backbone/` et `downstream/<…>/` |
+
+`format` (`run.RESULTS_FORMAT`) : numéro de version du contenu de `results.json`, à incrémenter quand il change de façon incompatible. `neck.pt` et `head.pt` n'en portent pas.
 
 `results.json` est écrit **en dernier** : avec `config.yaml` et les poids, sa présence marque une partie terminée (`hub.parts`). Au
 chargement, chaque `.pt` est vérifié contre l'empreinte des poids qu'il attend : un neck ou une
@@ -85,7 +88,7 @@ tête appris sur un autre backbone (ou un autre neck) est signalé.
 
 ## Désigner un run : chemin ou nom
 
-Partout où un run est attendu (`backbone.run=`, `neck_from=`, `downstream=[...]` de `lo eval`,
+Partout où un run est attendu (`backbone.name=`, `neck_from=`, `downstream=[...]` de `lo eval`,
 `lo hub push`), on peut donner :
 
 | Valeur | Résultat |
@@ -103,7 +106,7 @@ Si le dossier n'existe pas en local, **le dépôt est téléchargé depuis le Hu
 utilisé (`hub.locate`). Un run entraîné sur le DCE peut donc être évalué sur un PC sans rien copier :
 
 ```bash
-uv run lo train backbone=from_run backbone.run=imnt160-vit_s8-lejepa-20261116_183012 task=pets_seg
+uv run lo train backbone=internal backbone.name=imnt160-vit_s8-lejepa-20261116_183012 task=pets_seg
 uv run lo eval downstream='[imnt160-vit_s8-lejepa-20261116_183012/downstream/pets_seg-fpn-conv_seg-20261117_090000,...]'
 ```
 
@@ -121,7 +124,7 @@ uv run lo eval downstream='[imnt160-vit_s8-lejepa-20261116_183012/downstream/pet
 Pour `lo train`, le `<run>` du backbone vient :
 
 1. de `backbone_run=<run>` s'il est donné ;
-2. sinon, avec `backbone=from_run`, du run de pré-entraînement ;
+2. sinon, avec `backbone=internal`, du run de pré-entraînement ;
 3. sinon (backbone externe comme `vit_s8_dino`, ou à poids aléatoires), de
    `<backbone_data>-<choix de backbone>-<backbone_method>-<date du lancement>`. `backbone_data` et
    `backbone_method` valent `none` par défaut ; pour DINO, `backbone_data=imagenet1k
@@ -187,8 +190,8 @@ l'empreinte de `results.json` au chargement. Le téléchargement ajoute un dossi
 
 ```bash
 uv run lo hub pull <run>                                              # ce que les autres ont publié
-uv run lo train backbone=from_run backbone.run=<run> task=pets_seg    # nouvel entraînement
-uv run lo train backbone=from_run backbone.run=<run> task=pets_det \
+uv run lo train backbone=internal backbone.name=<run> task=pets_seg    # nouvel entraînement
+uv run lo train backbone=internal backbone.name=<run> task=pets_det \
     neck_from=pets_seg-fpn-conv_seg-20261117_090000                   # tête sur un neck repris
 uv run lo eval downstream='[<run>/downstream/pets_seg-fpn-conv_seg-20261117_090000]'
 uv run lo hub push <run>                                              # ajoute ses dossiers datés

@@ -12,11 +12,6 @@ NECKS = sorted(p.stem for p in (recipe.CONFIGS / "neck").glob("*.yaml"))
 HEADS = sorted(p.stem for p in (recipe.CONFIGS / "head").glob("*.yaml"))
 
 
-def test_every_task_default_exists():
-    assert {t.default_neck for t in TASKS.values()} <= set(NECKS)
-    assert {t.default_head for t in TASKS.values()} <= set(HEADS)
-
-
 @pytest.mark.parametrize(
     ("group", "name"), [("neck", n) for n in NECKS] + [("head", h) for h in HEADS]
 )
@@ -25,12 +20,13 @@ def test_each_config_targets_its_module(group, name):
 
 
 @pytest.mark.parametrize("task", sorted(TASKS))
-def test_each_default_pair_builds_on_the_backbone_and_runs(pyramid, task):
+def test_each_default_pair_builds_on_the_backbone_and_runs(pyramid, task, baseline):
     t = TASKS[task]
-    neck_cfg = recipe.load("neck", t.default_neck)
-    if t.default_neck == "conv_trunk":  # le defaut (block12) est celui du ViT-S/8 du projet
+    neck, head_name, _ = baseline(task)
+    neck_cfg = recipe.load("neck", neck)
+    if neck == "conv_trunk":  # le defaut (block12) est celui du ViT-S/8 du projet
         neck_cfg = OmegaConf.merge(neck_cfg, {"level": "c8"})
-    head = recipe.build(neck_cfg, recipe.load("head", t.default_head), pyramid, t.num_classes)
+    head = recipe.build(neck_cfg, recipe.load("head", head_name), pyramid, t.num_classes)
     assert isinstance(head, Downstream)
     with torch.no_grad():
         out = head(pyramid(torch.randn(2, 3, 32, 32)))

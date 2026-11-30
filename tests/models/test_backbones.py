@@ -1,4 +1,4 @@
-"""Backbones : TimmViT au contrat, rechargement d'un run (`from_run`) verifie par empreinte."""
+"""Backbones : TimmViT au contrat, rechargement d'un run (`internal.load`) verifie par empreinte."""
 
 import json
 
@@ -8,9 +8,10 @@ from omegaconf import OmegaConf
 from torchvision.transforms.v2 import functional as TF
 
 from latentopt import run
+from latentopt.data.paths import PROJECT_ROOT
 from latentopt.models import contract
 from latentopt.models.backbones.archs.vit import TimmViT
-from latentopt.models.backbones.checkpoint import from_run, resolve_run
+from latentopt.models.backbones.internal import TARGET, load, resolve
 from latentopt.models.contract import check_backbone, weights_hash
 
 
@@ -92,7 +93,7 @@ def test_vit_grad_checkpointing_gives_same_output():
     assert torch.allclose(a(x)["embed"], b(x)["embed"], atol=1e-6)
 
 
-# --- from_run ----------------------------------------------------------------------------
+# --- internal ----------------------------------------------------------------------------
 
 BB = "synth-vit_tiny-test-20261116_183012"
 
@@ -108,46 +109,51 @@ def pretrain_run(tmp_path, tiny_vit, tiny_vit_cfg):
     return run_dir
 
 
-def test_from_run_reloads_identical_backbone(pretrain_run, tiny_vit):
-    backbone = from_run(str(pretrain_run))
+def test_load_reloads_identical_backbone(pretrain_run, tiny_vit):
+    backbone = load(str(pretrain_run))
     assert weights_hash(backbone) == weights_hash(tiny_vit)
     check_backbone(backbone, size=32)
 
 
-def test_from_run_detects_tampered_weights(pretrain_run):
+def test_load_detects_tampered_weights(pretrain_run):
     sd = torch.load(pretrain_run / "backbone.pt")
     key = next(iter(sd))
     sd[key] = sd[key] + 1
     torch.save(sd, pretrain_run / "backbone.pt")
     with pytest.raises(ValueError, match="empreinte"):
-        from_run(str(pretrain_run))
+        load(str(pretrain_run))
 
 
-def test_from_run_detects_wrong_recorded_hash(pretrain_run):
+def test_load_detects_wrong_recorded_hash(pretrain_run):
     results = json.loads((pretrain_run / "results.json").read_text(encoding="utf-8"))
     results["backbone_sha256"] = "0" * 64
     (pretrain_run / "results.json").write_text(json.dumps(results), encoding="utf-8")
     with pytest.raises(ValueError, match="empreinte"):
-        from_run(str(pretrain_run))
+        load(str(pretrain_run))
 
 
 @pytest.mark.parametrize("missing", ["config.yaml", "backbone.pt", "results.json"])
-def test_from_run_requires_a_finished_run(pretrain_run, missing):
+def test_load_requires_a_finished_run(pretrain_run, missing):
     (pretrain_run / missing).unlink()
     with pytest.raises(FileNotFoundError, match=missing):
-        from_run(str(pretrain_run))
+        load(str(pretrain_run))
 
 
-def test_from_run_refuses_weights_in_another_architecture(pretrain_run):
+def test_load_refuses_weights_in_another_architecture(pretrain_run):
     cfg = OmegaConf.load(pretrain_run / "config.yaml")
     cfg.backbone.embed_dim = 32  # projection de taille differente
     OmegaConf.save(cfg, pretrain_run / "config.yaml")
     with pytest.raises(RuntimeError):
-        from_run(str(pretrain_run))
+        load(str(pretrain_run))
 
 
-def test_resolve_run_accepts_the_run_folder_its_name_or_a_folder_inside(pretrain_run, monkeypatch):
+def test_internal_config_targets_the_load_function():
+    cfg = OmegaConf.load(PROJECT_ROOT / "configs" / "backbone" / "internal.yaml")
+    assert cfg._target_ == TARGET
+
+
+def test_resolve_accepts_the_run_folder_its_name_or_a_folder_inside(pretrain_run, monkeypatch):
     monkeypatch.setenv("OUTPUT_ROOT", str(pretrain_run.parents[1]))
     root = pretrain_run.parent
     for run_ref in (root, pretrain_run, BB, f"{BB}/backbone"):  # existants : sans reseau
-        assert resolve_run(run_ref) == pretrain_run, run_ref
+        assert resolve(run_ref) == pretrain_run, run_ref

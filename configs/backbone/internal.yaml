@@ -1,0 +1,5 @@
+# Backbone d'un run de pre-entrainement (architecture et poids lus dans <run>/backbone/).
+#   lo train backbone=internal backbone.name=<nom> task=pets_seg
+_target_: latentopt.models.backbones.internal.load
+
+name: ??? # nom du run, ou son dossier results/<nom> (absolu, ou relatif a la racine)

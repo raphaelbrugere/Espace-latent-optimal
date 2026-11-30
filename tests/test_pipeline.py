@@ -21,7 +21,7 @@ import torch
 from latentopt import hub
 from latentopt.data.paths import PROJECT_ROOT
 from latentopt.evaluation.evaluate import evaluate_downstream
-from latentopt.models.backbones.checkpoint import from_run
+from latentopt.models.backbones.internal import load
 from latentopt.models.contract import weights_hash
 
 pytestmark = pytest.mark.slow
@@ -72,14 +72,14 @@ def pipeline(tmp_path_factory):
     # backbone designe par son nom, pas son chemin : retrouve dans results/ par hub.locate
     # (telecharge depuis le Hub s'il manquait)
     for task in TASKS:
-        tool("train", "experiment=smoke_train", f"task={task}", "backbone=from_run",
-             f"backbone.run={run.name}", "cache_features=false", root=root)  # fmt: skip
+        tool("train", "experiment=smoke_train", f"task={task}", "backbone=internal",
+             f"backbone.name={run.name}", "cache_features=false", root=root)  # fmt: skip
     trained = {t: only(f"downstream/{t}-*", run) for t in TASKS}
 
     # tete neuve sur le neck fpn de synthetic_seg, gele
     source = trained["synthetic_seg"]
-    tool("train", "experiment=smoke_train", "task=synthetic_seg", "backbone=from_run",
-         f"backbone.run={run.name}", f"neck_from={source.name}", "cache_features=false",
+    tool("train", "experiment=smoke_train", "task=synthetic_seg", "backbone=internal",
+         f"backbone.name={run.name}", f"neck_from={source.name}", "cache_features=false",
          root=root)  # fmt: skip
     frozen = next(p for p in (run / "downstream").glob("synthetic_seg-*") if p != source)
 
@@ -102,7 +102,7 @@ def test_backbone_folder_is_complete(pipeline):
 
 
 def test_pretrained_backbone_reloads_with_its_hash(pipeline):
-    backbone = from_run(str(pipeline["run"]))
+    backbone = load(str(pipeline["run"]))
     sha = read(pipeline["run"] / "backbone" / "results.json")["backbone_sha256"]
     assert weights_hash(backbone) == sha
 

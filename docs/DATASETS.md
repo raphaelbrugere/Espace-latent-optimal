@@ -91,6 +91,8 @@ entraînée avec un autre traitement que le code actuel.
 
 Les images sortent dans [0, 1] : la normalisation est faite par le backbone (contrat dans `models/contract.py`).
 
+**Convention des boîtes** (définitive) : une boîte est `xyxy` normalisée dans [0, 1], soit `(x1, y1, x2, y2)` en fractions de la largeur et de la hauteur de l'image. Elle vaut pour la cible de `pets_det`, la sortie de la tête, la loss et la métrique. Seules les sources de `data/datasets/` la donnent en pixels ; `data/transforms.py` la normalise.
+
 ## Respect de la règle
 
 Le pool de pré-entraînement est le **train officiel d'Imagenette**. Il contient le val d'`imagenette_cls`,

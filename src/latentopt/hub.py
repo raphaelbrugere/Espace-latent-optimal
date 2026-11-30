@@ -36,6 +36,7 @@ MAX_REPO_NAME = 96  # limite du Hub pour le nom (l'organisation a la sienne)
 NONE = "none"  # partie inconnue : backbone externe ou aleatoire sans backbone_data/method
 
 BACKBONE, DOWNSTREAM, EVAL = "backbone", "downstream", "eval"
+INTERNAL_BACKBONE = "internal"  # configs/backbone/internal.yaml ; son parametre : backbone.name
 CARD = "README.md"
 # fichiers qui font d'un dossier une partie terminee (results.json : ecrit en dernier)
 BACKBONE_FILES = ("backbone.pt", "config.yaml", "results.json")
@@ -173,11 +174,18 @@ def run_root(path: str | Path) -> Path:
     raise ValueError(f"{path} n'est pas dans un dossier <donnees>-<archi>-<methode>-<date>")
 
 
+def train_command(name: str, *args: str) -> str:
+    """Commande `lo train` sur le backbone interne `name`, suivie de `args`."""
+    return " ".join(
+        ["uv run lo train", f"backbone={INTERNAL_BACKBONE}", f"backbone.name={name}", *args]
+    )
+
+
 def backbone_run(
     choice: str, run: str = "", forced: str = "", data: str = "", method: str = ""
 ) -> str:
     """Nom du backbone d'un run de `lo train` : `forced` (nom impose par l'utilisateur) s'il est
-    donne, celui du run de pre-entrainement (backbone=from_run), sinon un nouveau nom date a
+    donne, celui du run de pre-entrainement (backbone=internal), sinon un nouveau nom date a
     partir de `backbone_data` et `backbone_method` (backbone externe ou aleatoire)."""
     if _given(forced):
         parse(forced)
@@ -187,14 +195,6 @@ def backbone_run(
     return run_name(data, choice, method)
 
 
-def default_pair(task: str) -> tuple[str, str]:
-    """Neck et tete de la baseline de la tache (import differe : evaluation.tasks est lourd)."""
-    from latentopt.evaluation.tasks import get_task
-
-    t = get_task(task)
-    return t.default_neck, t.default_head
-
-
 def train_dir(
     choice: str,
     run: str,
@@ -202,20 +202,17 @@ def train_dir(
     data: str,
     method: str,
     task: str,
-    neck: str | None = None,
-    head: str | None = None,
+    neck: str,
+    head: str,
     neck_from: str | None = None,
     num: int | str | None = None,
 ) -> str:
     """Dossier d'un run de `lo train` sous results/ : <run>/downstream/<tache>-<neck>-<tete>-<date>
     (resolver de configs/train.yaml, qui passe les arguments dans cet ordre). <run> : voir
-    `backbone_run` (choice, run, forced, data, method). Neck ou tete non choisis : ceux
-    de la baseline de la tache ; avec `neck_from`, le neck est celui du dossier repris."""
+    `backbone_run` (choice, run, forced, data, method). `neck` et `head` sont les choix
+    Hydra (ceux de la tache par defaut) ; avec `neck_from`, le neck est celui du dossier repris."""
     if _given(neck_from):
         neck = parse_downstream(Path(str(neck_from)).name).neck
-    default_neck, default_head = default_pair(task)
-    neck = neck if _given(neck) else default_neck
-    head = head if _given(head) else default_head
     name = backbone_run(choice, run, forced, data, method)
     return f"{name}/{DOWNSTREAM}/{downstream_name(task, neck, head, stamp(num))}"
 
@@ -346,9 +343,8 @@ def repo_card(name: str) -> str:
         "backbone gele (`lo train`), et leurs evaluations dans `eval/<split>-<date>/` (`lo eval`).",
         "",
         "```bash",
-        f"uv run lo train backbone=from_run backbone.run={name} task=<tache>",
-        f"uv run lo train backbone=from_run backbone.run={name} task=<tache> "
-        "neck_from=<tache>-<neck>-<tete>-<date>",
+        train_command(name, "task=<tache>"),
+        train_command(name, "task=<tache>", "neck_from=<tache>-<neck>-<tete>-<date>"),
         f"uv run lo eval downstream='[{name}/{DOWNSTREAM}/<tache>-<neck>-<tete>-<date>,...]'",
         "```",
         "",
@@ -372,7 +368,7 @@ def backbone_card(name: str, res: dict) -> str:
         ("Empreinte", f"`{str(res.get('backbone_sha256'))[:12]}`"),
         ("Commit", _commit(res)),
     ]
-    usage = f"uv run lo train backbone=from_run backbone.run={name} task=<tache>"
+    usage = train_command(name, "task=<tache>")
     return "\n".join([f"# {name} - backbone", "", *_rows(rows), "", "```bash", usage, "```", ""])
 
 
@@ -400,7 +396,7 @@ def downstream_card(name: str, folder: str, res: dict) -> str:
         "",
         "```bash",
         f"uv run lo eval downstream='[{name}/{DOWNSTREAM}/{folder}]'",
-        f"uv run lo train backbone=from_run backbone.run={name} task=<tache> neck_from={folder}",
+        train_command(name, "task=<tache>", f"neck_from={folder}"),
         "```",
         "",
     ]

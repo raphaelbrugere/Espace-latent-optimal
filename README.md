@@ -64,7 +64,7 @@ Espace-latent-optimal/
 │   │   ├── backbones/          # extracteurs de features
 │   │   │   ├── archs/          # architectures au contrat, poids aléatoires (ViT ; plus tard MobileNetV2, ConvNeXt)
 │   │   │   ├── external/       # poids externes (DINO…) : téléchargement et chargement dans une archi d'archs/
-│   │   │   └── checkpoint.py   # from_run : backbone d'un de nos runs de pré-entraînement
+│   │   │   └── internal.py     # load : backbone d'un de nos runs de pré-entraînement
 │   │   ├── necks/              # du dict du backbone à ce que lit la tête : EmbedNorm, FPNNeck, ConvTrunk
 │   │   ├── heads/              # têtes : LinearHead, ConvSegHead, SoftArgmaxDecoder
 │   │   └── recipe.py           # configs nommées des necks et des têtes (configs/neck/, configs/head/)
@@ -74,9 +74,11 @@ Espace-latent-optimal/
 │
 ├── configs/                    # configs Hydra : ce que calcule un run, et sur quelle machine
 │   ├── pretrain.yaml, train.yaml, eval.yaml   # un fichier de premier niveau par commande Hydra
+│   ├── common/                 # hydra.yaml : réglages Hydra communs aux commandes
 │   ├── env/                    # local, ci, dce : la machine (chemins, workers, device), sans effet sur le résultat
 │   ├── data/                   # pool de pré-entraînement : imagenette (protocole), flowers102, galaxy10, oxford_pets, synthetic
-│   ├── backbone/               # vit_s8, vit_s8_dino, from_run
+│   ├── backbone/               # vit_s8, vit_s8_dino, internal
+│   ├── task/                   # une tâche : neck, tête et epochs de sa baseline
 │   ├── neck/                   # necks : embed_norm, fpn, conv_trunk et leurs hyperparamètres
 │   ├── head/                   # têtes : linear, conv_seg, soft_argmax
 │   ├── method/                 # lejepa
@@ -138,10 +140,10 @@ uv run lo data prepare
 
 # pré-entraînement, têtes, évaluation
 uv run lo pretrain experiment=vit_lejepa_imagenette launcher=long -m
-uv run lo train backbone=from_run backbone.run=<run> \
+uv run lo train backbone=internal backbone.name=<run> \
     task=imagenette_cls,flowers102_cls,galaxy10_cls,pets_seg,pets_det launcher=long -m
 # une tête de plus sur un neck déjà entraîné (gelé)
-uv run lo train backbone=from_run backbone.run=<run> task=pets_det neck_from=pets_seg-fpn-conv_seg-<date> launcher=long -m
+uv run lo train backbone=internal backbone.name=<run> task=pets_det neck_from=pets_seg-fpn-conv_seg-<date> launcher=long -m
 uv run lo eval downstream='[<run>/downstream/imagenette_cls-embed_norm-linear-<date>,...]'
 
 # publication sur Hugging Face (un dépôt privé par backbone, avec ses entraînements et évaluations)

@@ -108,3 +108,19 @@ def recipe_head():
         return recipe.build(cfg, recipe.load("head", head_name), backbone, num_classes)
 
     return build
+
+
+@pytest.fixture
+def baseline():
+    """(neck, tete, epochs) de la baseline d'une tache : configs/task/<tache>.yaml."""
+    from omegaconf import OmegaConf
+
+    from latentopt.data.paths import PROJECT_ROOT
+
+    def read(task):
+        cfg = OmegaConf.load(PROJECT_ROOT / "configs" / "task" / f"{task}.yaml")
+        override = {k.removeprefix("override /"): v
+                    for d in cfg.defaults for k, v in d.items()}  # fmt: skip
+        return override["neck"], override["head"], cfg.epochs
+
+    return read

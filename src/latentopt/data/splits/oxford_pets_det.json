@@ -2,6 +2,11 @@
  "dataset": "oxford_pets_det",
  "pool": "trainval+xmls",
  "seed": 0,
+ "fracs": [
+  0.8,
+  0.1,
+  0.1
+ ],
  "splits": {
   "train": [
    "Abyssinian_1",
