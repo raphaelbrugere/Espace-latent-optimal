@@ -62,7 +62,7 @@ Espace-latent-optimal/
 │   ├── models/                 # composants des réseaux
 │   │   ├── contract.py         # contrat Backbone / Neck / Head (entrée dans [0, 1], le backbone normalise) : vérifications, empreintes, neck.pt et head.pt
 │   │   ├── backbones/          # extracteurs de features
-│   │   │   ├── archs/          # architectures au contrat, poids aléatoires (ViT ; plus tard MobileNetV2, ConvNeXt)
+│   │   │   ├── archs/          # architectures au contrat, poids aléatoires (ViT, ConvNeXt ; plus tard MobileNetV2)
 │   │   │   ├── external/       # poids externes (DINO…) : téléchargement et chargement dans une archi d'archs/
 │   │   │   └── internal.py     # load : backbone d'un de nos runs de pré-entraînement
 │   │   ├── necks/              # du dict du backbone à ce que lit la tête : EmbedNorm, FPNNeck, ConvTrunk
@@ -77,7 +77,7 @@ Espace-latent-optimal/
 │   ├── common/                 # hydra.yaml : réglages Hydra communs aux commandes
 │   ├── env/                    # local, ci, dce : la machine (chemins, workers, device), sans effet sur le résultat
 │   ├── data/                   # pool de pré-entraînement : imagenette (protocole), flowers102, galaxy10, oxford_pets, synthetic
-│   ├── backbone/               # vit_s8, vit_s8_dino, internal
+│   ├── backbone/               # vit_s8, vit_s8_dino, convnext_t, internal
 │   ├── task/                   # une tâche : neck, tête et epochs de sa baseline
 │   ├── neck/                   # necks : embed_norm, fpn, conv_trunk et leurs hyperparamètres
 │   ├── head/                   # têtes : linear, conv_seg, soft_argmax

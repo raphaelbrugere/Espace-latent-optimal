@@ -1,0 +1,14 @@
+# @package _global_
+# ConvNeXt-Tiny, LeJEPA, Imagenette 128 px, 800 epochs, bf16 (issue #15, suite de #8).
+# Memes reglages que la baseline (vit_lejepa_imagenette) : seul le backbone change.
+# Prerequis : lo data prepare imagenette
+#
+#   lo pretrain experiment=convnext_lejepa_imagenette launcher=long -m
+defaults:
+  - override /backbone: convnext_t
+  - override /data: imagenette
+
+experiment_name: convnext_lejepa_imagenette
+
+method:
+  precision: bf16 # exige un GPU Ampere ou plus recent (launcher=long n'en sert que)

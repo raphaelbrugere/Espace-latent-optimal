@@ -41,6 +41,7 @@ drop_path_rate: 0.1
 |---|---|---|
 | `vit_s8.yaml` | ViT-S/8 à poids aléatoires, baseline | celles ci-dessus |
 | `vit_s8_dino.yaml` | ViT-S/8 aux poids DINO (référence externe) | `img_size`, `blocks`, `drop_path_rate` |
+| `convnext_t.yaml` | ConvNeXt-Tiny à poids aléatoires (27,8M) : cartes `stage1` à `stage4` aux strides 4, 8, 16, 32. En détection, `conv_trunk` lit `block12` par défaut, absent ici : passer `neck.level=stage2` | `arch`, `drop_path_rate` |
 | `internal.yaml` | backbone d'un de nos pré-entraînements | `name` : nom du backbone, ou son dossier `results/<nom>` (absolu, ou relatif à la racine) (obligatoire) |
 
 ## `method/` : la méthode de pré-entraînement
