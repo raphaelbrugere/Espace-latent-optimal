@@ -10,6 +10,9 @@ __pycache__/
 # Données, poids, sorties (jamais dans git)
 /data/
 /datasets/
+projects/*/data/
+projects/*/results*/
+leaderboard.md
 *.ckpt
 *.pt
 *.pth
