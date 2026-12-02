@@ -1,6 +1,8 @@
-# Neck conv_trunk : tronc convolutif sur une carte du backbone (detection).
-# Fourni a l'execution : feature_info (backbone). Variante : neck.channels=64.
+# Neck conv_trunk : tronc convolutif sur une ou plusieurs cartes du backbone (detection).
+# Fourni a l'execution : feature_info (backbone). Variantes : neck.channels=64,
+# ConvNeXt multi-echelle : neck.level=[stage2,stage3,stage4] neck.norm=batchnorm.
 _target_: latentopt.models.necks.ConvTrunk
 _partial_: true
 channels: 128 # largeur du tronc convolutif
-level: block12 # carte lue (nom dans feature_info) ; block12 = la plus profonde du ViT-S/8
+level: block12 # carte lue (nom dans feature_info) ou liste ; block12 = la plus profonde du ViT-S/8
+norm: none # normalisation de chaque carte avant la somme : none | batchnorm
