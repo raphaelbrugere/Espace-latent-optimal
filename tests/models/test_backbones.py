@@ -1,15 +1,18 @@
-"""Backbones : TimmViT au contrat, rechargement d'un run (`internal.load`) verifie par empreinte."""
+"""Backbones : TimmViT et TimmConvNeXt au contrat, rechargement d'un run (`internal.load`)
+verifie par empreinte."""
 
 import json
 
 import pytest
 import torch
+from hydra.utils import instantiate
 from omegaconf import OmegaConf
 from torchvision.transforms.v2 import functional as TF
 
 from latentopt import run
 from latentopt.data.paths import PROJECT_ROOT
 from latentopt.models import contract
+from latentopt.models.backbones.archs.convnext import TimmConvNeXt
 from latentopt.models.backbones.archs.vit import TimmViT
 from latentopt.models.backbones.internal import TARGET, load, resolve
 from latentopt.models.contract import check_backbone, weights_hash
@@ -90,6 +93,85 @@ def test_vit_grad_checkpointing_gives_same_output():
     b.load_state_dict(a.state_dict())
     a.eval(), b.eval()
     x = torch.randn(1, 3, 32, 32)
+    assert torch.allclose(a(x)["embed"], b(x)["embed"], atol=1e-6)
+
+
+# --- convnext ----------------------------------------------------------------------------
+# convnext_atto (3,4M parametres) : memes etages que convnext_tiny, en plus etroit et rapide.
+
+
+@pytest.fixture
+def tiny_convnext() -> TimmConvNeXt:
+    torch.manual_seed(0)
+    return TimmConvNeXt("convnext_atto").eval()
+
+
+@pytest.mark.parametrize("size", [32, 64, 96])
+def test_convnext_respects_contract_at_several_resolutions(tiny_convnext, size):
+    check_backbone(tiny_convnext, size=size)
+
+
+def test_convnext_exposes_a_pyramid_of_four_stages(tiny_convnext):
+    assert tiny_convnext.embed_dim == 320
+    assert tiny_convnext.feature_info == [
+        {"name": "stage1", "channels": 40, "stride": 4},
+        {"name": "stage2", "channels": 80, "stride": 8},
+        {"name": "stage3", "channels": 160, "stride": 16},
+        {"name": "stage4", "channels": 320, "stride": 32},
+    ]
+    with torch.no_grad():
+        out = tiny_convnext(torch.rand(2, 3, 64, 64))
+    assert set(out) == {"stage1", "stage2", "stage3", "stage4", "embed"}
+    assert out["stage1"].shape == (2, 40, 16, 16)
+    assert out["stage4"].shape == (2, 320, 2, 2)
+    assert out["embed"].shape == (2, 320)
+
+
+def test_convnext_t_fits_the_parameter_budget():
+    backbone = TimmConvNeXt("convnext_tiny")
+    assert backbone.embed_dim == 768
+    assert contract.count_params(backbone) <= contract.BACKBONE_MAX_PARAMS
+
+
+def test_convnext_normalizes_its_input(tiny_convnext):
+    x = torch.rand(2, 3, 32, 32)  # [0, 1], comme les transforms
+    normalized = TF.normalize(x, contract.IMAGENET_MEAN, contract.IMAGENET_STD)
+    with torch.no_grad():
+        out = tiny_convnext(x)
+        tiny_convnext.mean.zero_(), tiny_convnext.std.fill_(1.0)
+        ref = tiny_convnext(normalized)
+    for k in out:
+        assert torch.allclose(out[k], ref[k], atol=1e-5), k
+
+
+def test_convnext_is_deterministic_in_eval():
+    torch.manual_seed(0)
+    backbone = TimmConvNeXt("convnext_atto", drop_path_rate=0.5).eval()
+    x = torch.rand(2, 3, 32, 32)
+    with torch.no_grad():
+        assert torch.equal(backbone(x)["embed"], backbone(x)["embed"])
+
+
+def test_convnext_rebuilt_from_its_config_and_state_dict_is_identical(tiny_convnext):
+    cfg = OmegaConf.load(PROJECT_ROOT / "configs" / "backbone" / "convnext_t.yaml")
+    cfg.arch = "convnext_atto"
+    torch.manual_seed(123)  # autre init, ecrasee par le state_dict
+    clone = instantiate(cfg).eval()
+    assert isinstance(clone, TimmConvNeXt)
+    clone.load_state_dict(tiny_convnext.state_dict())
+    assert weights_hash(clone) == weights_hash(tiny_convnext)
+    x = torch.rand(1, 3, 32, 32)
+    with torch.no_grad():
+        assert torch.equal(clone(x)["embed"], tiny_convnext(x)["embed"])
+
+
+def test_convnext_grad_checkpointing_gives_same_output():
+    torch.manual_seed(0)
+    a = TimmConvNeXt("convnext_atto")
+    b = TimmConvNeXt("convnext_atto", grad_checkpointing=True)
+    b.load_state_dict(a.state_dict())
+    a.eval(), b.eval()
+    x = torch.rand(1, 3, 32, 32)
     assert torch.allclose(a(x)["embed"], b(x)["embed"], atol=1e-6)
 
 
