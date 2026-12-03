@@ -1,0 +1,13 @@
+# @package _global_
+# MobileNetV2, LeJEPA
+# Prerequis : lo data prepare imagenette
+#
+# lo pretrain experiment=mobilenetv2_lejepa_imagenette
+defaults:
+  - override /backbone: mobilenetv2
+  - override /data: imagenette
+
+experiment_name: mobilenetv2_lejepa_imagenette
+
+method:
+  precision: bf16

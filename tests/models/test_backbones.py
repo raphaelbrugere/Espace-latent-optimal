@@ -1,5 +1,5 @@
-"""Backbones : TimmViT et TimmConvNeXt au contrat, rechargement d'un run (`internal.load`)
-verifie par empreinte."""
+"""Backbones : TimmViT, TimmConvNeXt et TimmMobileNetV2 au contrat, rechargement d'un run
+(`internal.load`) verifie par empreinte."""
 
 import json
 
@@ -13,6 +13,7 @@ from latentopt import run
 from latentopt.data.paths import PROJECT_ROOT
 from latentopt.models import contract
 from latentopt.models.backbones.archs.convnext import TimmConvNeXt
+from latentopt.models.backbones.archs.mobilenetv2 import TimmMobileNetV2
 from latentopt.models.backbones.archs.vit import TimmViT
 from latentopt.models.backbones.internal import TARGET, load, resolve
 from latentopt.models.contract import check_backbone, weights_hash
@@ -169,6 +170,108 @@ def test_convnext_grad_checkpointing_gives_same_output():
     torch.manual_seed(0)
     a = TimmConvNeXt("convnext_atto")
     b = TimmConvNeXt("convnext_atto", grad_checkpointing=True)
+    b.load_state_dict(a.state_dict())
+    a.eval(), b.eval()
+    x = torch.rand(1, 3, 32, 32)
+    assert torch.allclose(a(x)["embed"], b(x)["embed"], atol=1e-6)
+
+
+# --- mobilenetv2 -------------------------------------------------------------------------
+# mobilenetv2_100 (2,2M parametres) : assez petit pour etre teste directement.
+
+
+@pytest.fixture
+def mobilenet() -> TimmMobileNetV2:
+    torch.manual_seed(0)
+    return TimmMobileNetV2().eval()
+
+
+@pytest.mark.parametrize("size", [32, 64, 96])
+def test_mobilenetv2_respects_contract_at_several_resolutions(mobilenet, size):
+    check_backbone(mobilenet, size=size)
+
+
+def test_mobilenetv2_exposes_the_last_map_at_each_stride_by_default(mobilenet):
+    assert mobilenet.embed_dim == 1280
+    assert mobilenet.feature_info == [
+        {"name": "block2", "channels": 24, "stride": 4},
+        {"name": "block3", "channels": 32, "stride": 8},
+        {"name": "block5", "channels": 96, "stride": 16},
+        {"name": "block7", "channels": 320, "stride": 32},
+    ]
+    with torch.no_grad():
+        out = mobilenet(torch.rand(2, 3, 64, 64))
+    assert set(out) == {"block2", "block3", "block5", "block7", "embed"}
+    assert out["block2"].shape == (2, 24, 16, 16)
+    assert out["block7"].shape == (2, 320, 2, 2)
+    assert out["embed"].shape == (2, 1280)
+
+
+@pytest.mark.parametrize("arch", ["mobilenetv2_050", "mobilenetv2_140"])
+def test_mobilenetv2_feature_info_matches_the_maps_of_every_group(arch):
+    backbone = TimmMobileNetV2(arch, blocks=range(7)).eval()
+    with torch.no_grad():
+        out = backbone(torch.rand(1, 3, 64, 64))
+    for f in backbone.feature_info:
+        assert out[f["name"]].shape == (1, f["channels"], 64 // f["stride"], 64 // f["stride"])
+    assert [f["stride"] for f in backbone.feature_info] == [2, 4, 8, 16, 16, 32, 32]
+
+
+def test_mobilenetv2_rejects_an_unknown_group():
+    with pytest.raises(ValueError, match="indices de 0 a 6"):
+        TimmMobileNetV2(blocks=[7])
+
+
+def test_mobilenetv2_fits_the_parameter_budget():
+    assert contract.count_params(TimmMobileNetV2()) == 2_223_872  # mobilenetv2_100 de timm
+    widest = TimmMobileNetV2("mobilenetv2_140")
+    assert widest.embed_dim == 1792
+    assert contract.count_params(widest) <= contract.BACKBONE_MAX_PARAMS
+
+
+def test_mobilenetv2_normalizes_its_input(mobilenet):
+    x = torch.rand(2, 3, 32, 32)  # [0, 1], comme les transforms
+    normalized = TF.normalize(x, contract.IMAGENET_MEAN, contract.IMAGENET_STD)
+    with torch.no_grad():
+        out = mobilenet(x)
+        mobilenet.mean.zero_(), mobilenet.std.fill_(1.0)
+        ref = mobilenet(normalized)
+    for k in out:
+        assert torch.allclose(out[k], ref[k], atol=1e-5), k
+
+
+def test_mobilenetv2_takes_its_input_statistics_from_the_config():
+    cfg = OmegaConf.load(PROJECT_ROOT / "configs" / "backbone" / "mobilenetv2.yaml")
+    cfg.mean, cfg.std = [0.1, 0.2, 0.3], [0.4, 0.5, 0.6]
+    backbone = instantiate(cfg)
+    assert torch.allclose(backbone.mean.flatten(), torch.tensor([0.1, 0.2, 0.3]))
+    assert torch.allclose(backbone.std.flatten(), torch.tensor([0.4, 0.5, 0.6]))
+
+
+def test_mobilenetv2_is_deterministic_in_eval():
+    torch.manual_seed(0)
+    backbone = TimmMobileNetV2(drop_path_rate=0.5).eval()
+    x = torch.rand(2, 3, 32, 32)
+    with torch.no_grad():
+        assert torch.equal(backbone(x)["embed"], backbone(x)["embed"])
+
+
+def test_mobilenetv2_rebuilt_from_its_config_and_state_dict_is_identical(mobilenet):
+    cfg = OmegaConf.load(PROJECT_ROOT / "configs" / "backbone" / "mobilenetv2.yaml")
+    torch.manual_seed(123)  # autre init, ecrasee par le state_dict
+    clone = instantiate(cfg).eval()
+    assert isinstance(clone, TimmMobileNetV2)
+    clone.load_state_dict(mobilenet.state_dict())
+    assert weights_hash(clone) == weights_hash(mobilenet)
+    x = torch.rand(1, 3, 32, 32)
+    with torch.no_grad():
+        assert torch.equal(clone(x)["embed"], mobilenet(x)["embed"])
+
+
+def test_mobilenetv2_grad_checkpointing_gives_same_output():
+    torch.manual_seed(0)
+    a = TimmMobileNetV2()
+    b = TimmMobileNetV2(grad_checkpointing=True)
     b.load_state_dict(a.state_dict())
     a.eval(), b.eval()
     x = torch.rand(1, 3, 32, 32)
