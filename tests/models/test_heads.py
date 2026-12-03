@@ -66,6 +66,40 @@ def test_fpn_on_iso_stride_vit(tiny_vit, recipe_head):
     assert head(feats_of(tiny_vit, 64)).shape == (2, 3, 4, 4)
 
 
+@pytest.mark.parametrize("norm", ["none", "batchnorm"])
+def test_fpn_norm_per_level(pyramid, recipe_head, norm):
+    head = recipe_head("fpn", pyramid, 3, norm=norm)
+    norms = head.neck.norms
+    assert len(norms) == len(head.neck.names)
+    expected = torch.nn.BatchNorm2d if norm == "batchnorm" else torch.nn.Identity
+    assert all(isinstance(n, expected) for n in norms)
+    assert head(feats_of(pyramid, 64)).shape == (2, 3, 16, 16)
+
+
+def test_fpn_without_norm_keeps_baseline_weights(pyramid, recipe_head):
+    # norm=none (defaut) n'ajoute aucun poids : les necks fpn deja entraines se rechargent
+    head = recipe_head("fpn", pyramid, 3)
+    assert not any(key.startswith("neck.norms") for key in head.state_dict())
+
+
+def test_fpn_batchnorm_absorbs_the_scale_of_each_level(pyramid, recipe_head):
+    # sans norm, une carte 100x plus forte change la sortie ; avec batchnorm (statistiques du
+    # batch, mode train), elle est ramenee a la meme echelle que les autres
+    torch.manual_seed(0)
+    feats = {"c4": torch.randn(4, 8, 16, 16), "c8": torch.randn(4, 12, 8, 8)}
+    louder = {**feats, "c8": 100 * feats["c8"]}
+    for norm, invariant in [("none", False), ("batchnorm", True)]:
+        torch.manual_seed(0)
+        neck = recipe_head("fpn", pyramid, 3, norm=norm).neck.train()
+        same = torch.allclose(neck(feats), neck(louder), atol=1e-4)
+        assert same is invariant, norm
+
+
+def test_fpn_rejects_unknown_norm(pyramid, recipe_head):
+    with pytest.raises(ValueError, match="norm inconnue"):
+        recipe_head("fpn", pyramid, 3, norm="groupnorm")
+
+
 # --- soft_argmax --------------------------------------------------------------------------
 
 
