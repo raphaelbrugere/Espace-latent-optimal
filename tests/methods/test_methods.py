@@ -8,12 +8,15 @@ from hydra.utils import instantiate
 from omegaconf import OmegaConf
 from PIL import Image
 from torchvision.transforms import v2
+from torchvision.transforms.v2 import functional as TF
 
 from latentopt.cli.run.pretrain import views_transform
 from latentopt.config import CONFIGS_DIR, register_resolvers
 from latentopt.evaluation.tasks import get_task
 from latentopt.losses import SIGReg
 from latentopt.methods import FrozenBackboneModule, LeJEPA, MultiViewTransform, build_optimizer
+from latentopt.methods import views as views_lib
+from latentopt.methods.views import JITTER, GpuAugment
 from latentopt.models.contract import weights_hash
 
 # self.log() hors Trainer : sans effet, avertissement attendu
@@ -62,19 +65,18 @@ def legacy_augment(size):
 
 
 def test_default_config_augment_reproduces_the_legacy_composition():
+    """Memes etapes que la composition d'origine, sauf la solarisation : ecrite d'abord
+    RandomApply(RandomSolarize(p=0.5), p=0.2), elle tient en une probabilite de meme valeur
+    effective. Meme distribution de vues, pas les memes tirages."""
     cfg = load_pretrain()
     cfg.data.img_size = 32
-    new = views_transform(cfg)
-    assert repr(new.augment) == repr(legacy_augment(32))
-    rng = torch.Generator().manual_seed(0)
-    arr = (torch.rand(64, 48, 3, generator=rng) * 255).to(torch.uint8).numpy()
-    img = Image.fromarray(arr)
-    for seed in range(5):
-        torch.manual_seed(seed)
-        old = torch.stack([legacy_augment(32)(img) for _ in range(cfg.method.num_views)])
-        torch.manual_seed(seed)
-        got, _ = new(img, 0)
-        assert torch.equal(old, got)
+    new, old = views_transform(cfg).augment.transforms, legacy_augment(32).transforms
+    solarize = 4
+    assert [repr(t) for i, t in enumerate(new) if i != solarize] == [
+        repr(t) for i, t in enumerate(old) if i != solarize
+    ]
+    legacy_p = old[solarize].p * old[solarize].transforms[0].p
+    assert new[solarize].p == pytest.approx(legacy_p) == pytest.approx(0.1)
 
 
 def test_multiview_fingerprint_follows_the_augmentation_parameters():
@@ -84,6 +86,110 @@ def test_multiview_fingerprint_follows_the_augmentation_parameters():
     assert base.fingerprint() != MultiViewTransform(size=32, blur_kernel_size=5).fingerprint()
     assert base.fingerprint() != MultiViewTransform(size=32, jitter={"hue": 0.1}).fingerprint()
     assert base.fingerprint() != MultiViewTransform(size=64).fingerprint()
+
+
+# --- vues sur GPU (env.augment_on_gpu) ---------------------------------------------------
+# Les tests tournent sur CPU : GpuAugment travaille sur le device du lot qu'il recoit.
+
+
+def test_views_on_gpu_leave_only_crop_and_flip_to_the_workers():
+    transform = MultiViewTransform(size=32, num_views=3, on_gpu=True)
+    views, label = transform(Image.new("RGB", (80, 60), (120, 30, 200)), 4)
+    assert views.shape == (3, 3, 32, 32) and views.dtype == torch.uint8
+    assert label == 4
+    assert MultiViewTransform(size=32).gpu is None
+
+
+def test_views_on_gpu_change_the_fingerprint_but_not_the_default_one():
+    on_cpu, on_gpu = MultiViewTransform(size=32), MultiViewTransform(size=32, on_gpu=True)
+    assert on_gpu.fingerprint() != on_cpu.fingerprint()
+    assert on_gpu.fingerprint() == MultiViewTransform(size=32, on_gpu=True).fingerprint()
+
+
+def test_views_transform_reads_env_augment_on_gpu():
+    cfg = load_pretrain()
+    assert views_transform(cfg).gpu is None
+    cfg.env.augment_on_gpu = True
+    assert views_transform(cfg).gpu is not None
+
+
+def per_view_reference(fn, x, factors):
+    """Fonction torchvision appliquee vue par vue, chacune avec son facteur."""
+    return torch.stack([fn(img, float(f)) for img, f in zip(x, factors, strict=True)])
+
+
+@pytest.mark.parametrize(
+    ("ours", "reference", "factors"),
+    [
+        (views_lib.adjust_brightness, TF.adjust_brightness, [0.2, 0.9, 1.0, 1.8]),
+        (views_lib.adjust_contrast, TF.adjust_contrast, [0.2, 0.9, 1.0, 1.8]),
+        (views_lib.adjust_saturation, TF.adjust_saturation, [0.2, 0.9, 1.0, 1.8]),
+        (views_lib.adjust_hue, TF.adjust_hue, [-0.2, -0.05, 0.0, 0.2]),
+    ],
+)
+def test_color_steps_match_torchvision_view_by_view(ours, reference, factors):
+    torch.manual_seed(0)
+    x, factors = torch.rand(4, 3, 16, 16), torch.tensor(factors)
+    expected = per_view_reference(reference, x, factors)
+    assert torch.allclose(ours(x, factors), expected, atol=1e-6)
+
+
+def test_other_steps_match_torchvision():
+    torch.manual_seed(0)
+    x, sigma = torch.rand(3, 3, 16, 16), torch.tensor([0.1, 0.8, 2.0])
+    blurred = torch.stack(
+        [TF.gaussian_blur(img, [7, 7], [float(s)] * 2) for img, s in zip(x, sigma, strict=True)]
+    )
+    assert torch.allclose(views_lib.gaussian_blur(x, 7, sigma), blurred, atol=1e-6)
+    assert torch.allclose(views_lib.grayscale_rgb(x), TF.rgb_to_grayscale(x, 3), atol=1e-6)
+    assert torch.equal(views_lib.solarize(x, 128 / 255), TF.solarize(x, 128 / 255))
+
+
+def gpu_augment(**overrides):
+    params = {
+        "jitter": JITTER, "jitter_p": 0.8, "grayscale_p": 0.2, "blur_kernel_size": 7,
+        "blur_sigma": (0.1, 2.0), "blur_p": 0.5, "solarize_threshold": 128, "solarize_p": 0.1,
+    }  # fmt: skip
+    return GpuAugment(**{**params, **overrides})
+
+
+def test_gpu_augment_keeps_the_shape_and_returns_images_in_unit_range():
+    torch.manual_seed(0)
+    views = (torch.rand(2, 4, 3, 16, 16) * 255).to(torch.uint8)
+    out = gpu_augment()(views)
+    assert out.shape == views.shape and out.dtype == torch.float32
+    assert out.min() >= 0 and out.max() <= 1
+
+
+def test_gpu_augment_without_any_step_only_converts_to_float():
+    views = (torch.rand(4, 3, 8, 8) * 255).to(torch.uint8)
+    out = gpu_augment(jitter_p=0, grayscale_p=0, blur_p=0, solarize_p=0)(views)
+    assert torch.equal(out, views.float() / 255)
+
+
+def test_gpu_augment_draws_its_parameters_view_by_view():
+    torch.manual_seed(0)
+    same = (torch.rand(1, 3, 8, 8) * 255).to(torch.uint8).expand(16, 3, 8, 8)
+    out = gpu_augment(jitter_p=1)(same)
+    assert len({round(float(view.mean()), 4) for view in out}) > 1  # un tirage commun : 1 valeur
+
+
+def test_gpu_augment_follows_the_distribution_of_the_cpu_augmentations():
+    """Meme image, 4000 tirages : moyenne et ecart-type des vues comme la chaine torchvision
+    de MultiViewTransform (sans le recadrage ni le flip, faits par les workers dans les deux
+    cas). Attrape un ordre d'etapes ou une probabilite fausse, invisibles dans les tests
+    etape par etape."""
+    torch.manual_seed(0)
+    n = 4000
+    views = (torch.rand(1, 3, 8, 8) * 255).to(torch.uint8).expand(n, 3, 8, 8).contiguous()
+    # ColorJitter a solarisation, telles que MultiViewTransform les compose, sur les memes uint8
+    cpu_chain = v2.Compose(MultiViewTransform(size=8).augment.transforms[1:-3])
+    ours = gpu_augment()(views)
+    theirs = torch.stack([cpu_chain(img) for img in views]).float() / 255
+    for stat in (lambda v: v.mean(dim=(1, 2, 3)), lambda v: v.std(dim=(1, 2, 3))):
+        a, b = stat(ours), stat(theirs)
+        z = (a.mean() - b.mean()) / ((a.var() + b.var()) / n).sqrt()
+        assert abs(z) < 4, float(z)
 
 
 # --- LeJEPA ------------------------------------------------------------------------------

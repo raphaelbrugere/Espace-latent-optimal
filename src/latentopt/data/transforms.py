@@ -12,7 +12,7 @@ calcule toutes les versions d'une augmentation `Enumerate` (voir `Pipeline.varia
 l'empreinte d'un pipeline (`fingerprint`) entre dans sa cle.
 
 Les images sortent en float32 dans [0, 1] : c'est le backbone qui normalise
-(models/contract.py). Les vues du pre-entrainement sont ailleurs (methods/lejepa.py).
+(models/contract.py). Les vues du pre-entrainement sont ailleurs (methods/views.py).
 """
 
 import hashlib

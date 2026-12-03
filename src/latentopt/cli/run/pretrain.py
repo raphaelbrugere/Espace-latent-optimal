@@ -34,9 +34,12 @@ log = logging.getLogger("pretrain")
 
 
 def views_transform(cfg: DictConfig) -> MultiViewTransform:
-    """Vues du pre-entrainement : taille du pool, `method.num_views`, `method.augment`."""
+    """Vues du pre-entrainement : taille du pool, `method.num_views`, `method.augment` ;
+    `env.augment_on_gpu` choisit ou elles sont calculees (methods/views.py)."""
     augment = OmegaConf.to_container(cfg.method.augment, resolve=True)
-    return MultiViewTransform(cfg.data.img_size, cfg.method.num_views, **augment)
+    return MultiViewTransform(
+        cfg.data.img_size, cfg.method.num_views, **augment, on_gpu=cfg.env.augment_on_gpu
+    )
 
 
 def build(cfg: DictConfig) -> tuple[LeJEPAModule, DataLoader, DataLoader | None]:
@@ -53,7 +56,8 @@ def build(cfg: DictConfig) -> tuple[LeJEPAModule, DataLoader, DataLoader | None]
         drop_last=True,
         num_workers=workers,
         persistent_workers=workers > 0,
-        # copie vers le GPU asynchrone ; ~100 Mo par pas, seul DataLoader ou cela compte
+        # copie vers le GPU asynchrone ; ~100 Mo par pas (25 en uint8, env.augment_on_gpu),
+        # seul DataLoader ou cela compte
         pin_memory=run.resolve_device(cfg.env.device) == "cuda",
     )
     # val de la sonde en ligne ; probe_task null (pool sans tache de classification) : pas de
@@ -67,7 +71,9 @@ def build(cfg: DictConfig) -> tuple[LeJEPAModule, DataLoader, DataLoader | None]
     )
 
     model = instantiate(m.model)(backbone=instantiate(cfg.backbone))
-    module = LeJEPAModule(model, instantiate(m.optimizer), warmup_epochs=m.warmup_epochs)
+    module = LeJEPAModule(
+        model, instantiate(m.optimizer), warmup_epochs=m.warmup_epochs, augment=views.gpu
+    )
     return module, train, val
 
 

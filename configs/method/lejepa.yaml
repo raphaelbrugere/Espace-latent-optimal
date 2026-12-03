@@ -32,7 +32,8 @@ augment:
   blur_sigma: [0.1, 2.0]
   blur_p: 0.5
   solarize_threshold: 128 # valeur de pixel, de 0 a 255
-  solarize_p: 0.2
+  # 0.1 : la valeur effective de l'exemple minimal.md de LeJEPA, alors que leur README annonce 0.2 ??
+  solarize_p: 0.1
   hflip_p: 0.5
 epochs: 800
 batch_size: 128 # batch global, en images (x num_views passes dans le backbone)
