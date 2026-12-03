@@ -1,0 +1,16 @@
+# MobileNetV2 a poids aleatoires (2,2M parametres) : 4 cartes aux strides 4, 8, 16, 32.
+_target_: latentopt.models.backbones.archs.mobilenetv2.TimmMobileNetV2
+
+# Architectures timm : coeff de largeur de l'article, parametres sans classifieur, embed
+#   mobilenetv2_035 : 0.35, 0,40M, 1280
+#   mobilenetv2_050 : 0.5,  0,69M, 1280
+#   mobilenetv2_075 : 0.75, 1,36M, 1280
+#   mobilenetv2_100 : 1.0,  2,22M, 1280
+#   mobilenetv2_140 : 1.4,  4,32M, 1792
+arch: mobilenetv2_100
+blocks: [1, 2, 4, 6] # defaut : derniere carte a chaque stride 4, 8, 16, 32
+drop_path_rate: 0.0
+
+# normalisation d'entree par canal (R, G, B) : statistiques ImageNet
+mean: [0.485, 0.456, 0.406]
+std: [0.229, 0.224, 0.225]

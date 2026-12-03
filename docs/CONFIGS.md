@@ -42,6 +42,7 @@ drop_path_rate: 0.1
 | `vit_s8.yaml` | ViT-S/8 à poids aléatoires, baseline | celles ci-dessus |
 | `vit_s8_dino.yaml` | ViT-S/8 aux poids DINO (référence externe) | `img_size`, `blocks`, `drop_path_rate` |
 | `convnext_t.yaml` | ConvNeXt-Tiny à poids aléatoires (27,8M) : cartes `stage1` à `stage4` aux strides 4, 8, 16, 32. En détection, `conv_trunk` lit `block12` par défaut, absent ici : passer `neck.level=stage2` | `arch`, `drop_path_rate` |
+| `mobilenetv2.yaml` | MobileNetV2 à poids aléatoires (2,2M pour `mobilenetv2_100`). `blocks` choisit les groupes de blocs exposés (0 à 6), cartes `block{i+1}` ; défaut `[1, 2, 4, 6]` : `block2`, `block3`, `block5`, `block7` aux strides 4, 8, 16, 32. En détection, passer `neck.level=block3` (stride 8) | `arch`, `blocks`, `drop_path_rate`, `mean`, `std` |
 | `internal.yaml` | backbone d'un de nos pré-entraînements | `name` : nom du backbone, ou son dossier `results/<nom>` (absolu, ou relatif à la racine) (obligatoire) |
 
 ## `method/` : la méthode de pré-entraînement
@@ -160,5 +161,6 @@ Un fichier qui fixe les groupes (`override /data: …`) et surcharge les clés d
 | Fichier | Rôle |
 |---|---|
 | `vit_lejepa_imagenette.yaml` | baseline, référence de toutes les expériences (800 epochs, bf16) |
+| `mobilenetv2_lejepa_imagenette.yaml` | la baseline avec MobileNetV2 pour backbone (issue #22) |
 | `smoke.yaml` | `lo pretrain` minuscule, données synthétiques, avant un job long |
 | `smoke_train.yaml` | `lo train` minuscule sur une tâche synthétique (`task=` en choisit une autre) |
