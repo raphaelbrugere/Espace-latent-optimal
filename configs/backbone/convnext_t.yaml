@@ -1,5 +1,6 @@
 # ConvNeXt-Tiny a poids aleatoires (27,8M parametres) : 4 cartes aux strides 4, 8, 16, 32.
 # Detection : la carte de conv_trunk est a choisir, ex. neck.level=stage2 (stride 8, comme #8).
+# Multi-echelle (#25) : neck.level=[stage2,stage3,stage4] neck.norm=batchnorm.
 _target_: latentopt.models.backbones.archs.convnext.TimmConvNeXt
 
 arch: convnext_tiny # architecture timm (convnext_atto, convnext_nano... pour d'autres tailles)

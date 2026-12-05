@@ -113,6 +113,45 @@ def test_soft_argmax_rejects_unknown_level(pyramid, recipe_head):
         recipe_head("soft_argmax", pyramid, 2, level="c16")
 
 
+def test_conv_trunk_reads_several_maps_at_the_finest_grid(pyramid, recipe_head):
+    head = recipe_head("soft_argmax", pyramid, 2, level=["c8", "c4"], channels=8)
+    assert head.in_keys == ["c4", "c8"]  # ordre de feature_info, du plus fin au plus grossier
+    feats = feats_of(pyramid, 64)
+    assert head.neck(feats).shape == (2, 8, 16, 16)  # grille de c4
+    assert head(feats)["box"].shape == (2, 4)
+
+
+def test_conv_trunk_single_level_keeps_baseline_weights(pyramid, recipe_head):
+    # une seule carte, norm=none (defaut) : memes poids qu'avant, les necks entraines se rechargent
+    for level in ("c8", ["c8"]):
+        neck = recipe_head("soft_argmax", pyramid, 2, level=level).neck
+        assert {key.split(".")[0] for key in neck.state_dict()} == {"conv1", "bn1", "conv2", "bn2"}
+        assert neck.conv1.in_channels == 12
+
+
+def test_conv_trunk_batchnorm_absorbs_the_scale_of_each_level(pyramid, recipe_head):
+    # avec une seule carte, bn1 absorbe deja son echelle ; norm compte quand on en somme plusieurs
+    level = ["c4", "c8"]
+    torch.manual_seed(0)
+    feats = {"c4": torch.randn(4, 8, 16, 16), "c8": torch.randn(4, 12, 8, 8)}
+    louder = {**feats, "c8": 100 * feats["c8"]}
+    for norm, invariant in [("none", False), ("batchnorm", True)]:
+        torch.manual_seed(0)
+        neck = recipe_head("soft_argmax", pyramid, 2, level=level, norm=norm).neck.train()
+        assert all(isinstance(n, torch.nn.BatchNorm2d) is invariant for n in neck.norms)
+        same = torch.allclose(neck(feats), neck(louder), atol=1e-4)
+        assert same is invariant, norm
+
+
+def test_conv_trunk_rejects_bad_settings(pyramid, recipe_head):
+    with pytest.raises(ValueError, match="niveaux inconnus du backbone"):
+        recipe_head("soft_argmax", pyramid, 2, level=[])
+    with pytest.raises(ValueError, match="niveaux inconnus du backbone"):
+        recipe_head("soft_argmax", pyramid, 2, level=["c4", "c16"])
+    with pytest.raises(ValueError, match="norm inconnue"):
+        recipe_head("soft_argmax", pyramid, 2, level="c8", norm="groupnorm")
+
+
 def test_conv_trunk_default_level_is_the_deepest_map_of_the_project_vit():
     """Le defaut de configs/neck/conv_trunk.yaml : derniere carte de vit_s8 / DINO."""
     from omegaconf import OmegaConf

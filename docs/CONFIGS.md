@@ -120,7 +120,7 @@ norm: none
 |---|---|---|
 | `embed_norm` | `EmbedNorm` (`norm: layernorm` ou `none` (embed tel quel)) | vecteur |
 | `fpn` | `FPNNeck` (`channels`, `levels`, `upsample`, `norm`) | carte |
-| `conv_trunk` | `ConvTrunk` (`level`, `channels`) | carte |
+| `conv_trunk` | `ConvTrunk` (`level` : une carte ou une liste, `channels`, `norm`) | carte |
 
 Note sur `fpn` : sur des cartes iso-stride (ViT simple), la pyramide dégénère en une somme de features de profondeurs différentes, sans gain de résolution ; cf. le simple feature pyramid de ViTDet (Li et al., 2022) pour en reconstruire une.
 
