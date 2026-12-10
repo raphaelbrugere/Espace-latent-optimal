@@ -1,14 +1,10 @@
-"""Evaluation des necks et des tetes entraines par `lo train`.
+"""Evaluation des tetes entrainees par `lo train`, sur le split demande.
 
-Entree : des dossiers d'entrainement (results/<run>/downstream/<tache>-<neck>-<tete>-<date>),
-sur un ou plusieurs backbones. Chaque tete est reconstruite avec son neck (le neck.pt qu'elle
-designe, appris avec elle ou repris gele) et son backbone, puis evaluee sur le split demande.
-Sortie : une entree par entrainement, ecrite par `write` dans le results.json d'un nouveau
-dossier <entrainement>/eval/<split>-<date>/ (voir cli/run/eval.py).
+Chaque tete est reconstruite avec son neck et son backbone, puis scoree. Le resultat est
+ecrit dans <entrainement>/eval/<split>-<date>/ (voir cli/run/eval.py).
 
-Violations (signalees, pas bloquantes) : backbone > 30M parametres, neck ou tete appris sur
-d'autres poids que ceux charges (empreintes). Les parametres du backbone, du neck et de la
-tete sont rapportes separement, sans limite pour le neck et la tete.
+Les violations (backbone trop gros, poids differents de ceux enregistres) sont notees dans
+le resultat sans bloquer l'evaluation.
 """
 
 import json
@@ -58,6 +54,8 @@ def score(
     backbone, head = backbone.to(device).eval(), head.to(device).eval()
     metric = task.metric()
     for x, y in loader:
+        # Cache : x est deja un dict de features, le backbone n'est pas rejoue
+        # Tete en float32 meme si le backbone tourne en fp16/bf16
         with torch.autocast(device.type, dtype=dtype, enabled=dtype is not None):
             feats = to_device(x, device) if isinstance(x, dict) else backbone(x.to(device))
             out = head({k: v.float() for k, v in feats.items()})
@@ -73,7 +71,7 @@ def backbone_info(run_cfg: Any) -> dict[str, Any]:
         pre_dir = resolve(run_cfg.backbone.name)
         pre = json.loads((pre_dir / "results.json").read_text(encoding="utf-8"))
         pre_cfg = OmegaConf.load(pre_dir / "config.yaml")
-        # nom court, comme les noms de runs et le tag data
+        # Nom court (ABBREV, docs/DATASETS.md), le meme que dans les noms de runs
         data = abbrev(pre_cfg.data.source._target_)
         return {"reference": False, "gpu_hours": pre.get("gpu_hours"), "pretraining_data": data}
     if ".external." in target:
@@ -97,9 +95,14 @@ def load_trained(
     ckpt = torch.load(head_dir / "head.pt", map_location="cpu", weights_only=False)
     neck_pt = neck_folder(head_dir, ckpt["neck_dir"]) / "neck.pt"
     neck_ckpt = torch.load(neck_pt, map_location="cpu", weights_only=False)
+
+    # Architecture du neck : celle de son neck.pt, pas cfg.neck, car un neck repris peut
+    # venir d'un autre run. La tete, elle, suit cfg.head
     model = recipe.build(
         OmegaConf.create(neck_ckpt["config"]), cfg.head, backbone, task.num_classes
     )
+
+    # Une incoherence de poids n'arrete pas l'evaluation : elle est notee comme violation
     issues = []
     try:
         load_neck(model.neck, neck_pt, backbone)
@@ -150,12 +153,17 @@ def evaluate_downstream(
     out = {}
     for head_dir in (hub.locate(t) for t in trained):
         cfg = OmegaConf.load(head_dir / "config.yaml")
+
+        # Un backbone par couple (config, graine) : deux tetes du meme backbone le partagent
         key = json.dumps([OmegaConf.to_container(cfg.backbone, resolve=True), cfg.seed])
         if key not in backbones:
-            torch.manual_seed(cfg.seed)  # comme `lo train` : backbone a poids aleatoires
+            # Meme graine que `lo train` : un backbone a poids aleatoires doit avoir les memes poids
+            torch.manual_seed(cfg.seed)
             backbone = instantiate(cfg.backbone).eval()
             backbones[key] = (backbone, weights_hash(backbone), count_params(backbone),
                               backbone_info(cfg))  # fmt: skip
+
+        # Tete et neck reconstruits sur le backbone partage, avec leurs violations eventuelles
         backbone, sha, n_params, info = backbones[key]
         task = get_task(cfg.task)
         model, ckpt, issues = load_trained(head_dir, cfg, backbone)
@@ -163,16 +171,20 @@ def evaluate_downstream(
             issues.append(f"backbone : {n_params:,} parametres > {BACKBONE_MAX_PARAMS:,}")
         issues += pipeline_issues(head_dir, task)
 
+        # Donnees : features du cache (extraites une fois par backbone) ou images a chaque fois
+        # `info` ecrit info.json du cache, pas le bloc backbone du resultat
         if cache_features:
-            info = {"backbone": OmegaConf.to_container(cfg.backbone, resolve=True)}
-            store = FeatureStore(backbone, device, precision, num_workers, info=info)
+            cache_info = {"backbone": OmegaConf.to_container(cfg.backbone, resolve=True)}
+            store = FeatureStore(backbone, device, precision, num_workers, info=cache_info)
             dataset = store.dataset(task, split, task.eval_pipeline, model.in_keys)
-            native = task.collate_fn is not None
+            native = task.collate_fn is not None  # cibles de segmentation gardees a leur taille
             loader = DataLoader(dataset, batch_size=batch_size,
                                 collate_fn=collate(native_targets=native))  # fmt: skip
         else:
             loader = DataLoader(task.dataset(split), batch_size=batch_size,
                                 num_workers=num_workers, collate_fn=task.collate_fn)  # fmt: skip
+
+        # Resultat de cet entrainement
         metrics = score(backbone, model, task, loader, device, precision)
         out[head_dir] = {
             "split": split,
