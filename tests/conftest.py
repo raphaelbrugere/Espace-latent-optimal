@@ -84,11 +84,12 @@ def tiny_vit_cfg() -> dict:
     return dict(TINY_VIT, blocks=list(TINY_VIT["blocks"]))
 
 
-# couples neck + tete de la baseline, par famille de tache (evaluation/tasks.py)
+# couples neck + tete de la baseline, par famille de tache (evaluation/tasks.py), puis variantes
 PAIRS = {
     "linear": ("embed_norm", "linear"),
     "fpn": ("fpn", "conv_seg"),
     "soft_argmax": ("conv_trunk", "soft_argmax"),
+    "segformer": ("segformer", "conv_seg"),
 }
 
 

@@ -100,6 +100,64 @@ def test_fpn_rejects_unknown_norm(pyramid, recipe_head):
         recipe_head("fpn", pyramid, 3, norm="groupnorm")
 
 
+# --- segformer ----------------------------------------------------------------------------
+
+
+def test_segformer_outputs_at_finest_stride(pyramid, recipe_head):
+    head = recipe_head("segformer", pyramid, 3)
+    assert head.in_keys == ["c4", "c8"]
+    assert head(feats_of(pyramid, 64)).shape == (2, 3, 16, 16)  # stride 4
+    with torch.no_grad():
+        feats = pyramid(torch.randn(1, 3, 64, 96))
+    assert head(feats).shape == (1, 3, 16, 24)  # entree non carree
+
+
+def test_segformer_concatenates_one_projection_per_level(pyramid, recipe_head):
+    # chaque carte garde ses `channels` canaux jusqu'a la fusion (pas de somme)
+    neck = recipe_head("segformer", pyramid, 3, channels=8).neck
+    assert [conv.out_channels for conv in neck.lateral] == [8, 8]
+    assert neck.fuse.in_channels == 2 * 8 and neck.out_dim == 8
+
+
+def test_segformer_level_selection(pyramid, recipe_head):
+    head = recipe_head("segformer", pyramid, 3, levels=["c8"])
+    assert head.in_keys == ["c8"]
+    assert head({"c8": torch.randn(2, 12, 8, 8)}).shape == (2, 3, 8, 8)
+
+
+def test_segformer_on_iso_stride_vit(tiny_vit, recipe_head):
+    head = recipe_head("segformer", tiny_vit, 3)
+    assert head(feats_of(tiny_vit, 64)).shape == (2, 3, 4, 4)
+
+
+def test_segformer_batchnorm_absorbs_the_scale_of_each_level(pyramid, recipe_head):
+    # meme propriete que le FPN : avec batchnorm, une carte 100x plus forte ne change rien
+    torch.manual_seed(0)
+    feats = {"c4": torch.randn(4, 8, 16, 16), "c8": torch.randn(4, 12, 8, 8)}
+    louder = {**feats, "c8": 100 * feats["c8"]}
+    for norm, invariant in [("none", False), ("batchnorm", True)]:
+        torch.manual_seed(0)
+        neck = recipe_head("segformer", pyramid, 3, norm=norm).neck.train()
+        same = torch.allclose(neck(feats), neck(louder), atol=1e-4)
+        assert same is invariant, norm
+
+
+def test_segformer_is_differentiable_end_to_end(pyramid, recipe_head):
+    head = recipe_head("segformer", pyramid, 3, norm="batchnorm").train()
+    head(feats_of(pyramid, 64)).sum().backward()
+    for name, p in head.named_parameters():
+        assert p.grad is not None and torch.isfinite(p.grad).all(), name
+
+
+def test_segformer_rejects_bad_settings(pyramid, recipe_head):
+    with pytest.raises(ValueError, match="block99"):
+        recipe_head("segformer", pyramid, 3, levels=["block99"])
+    with pytest.raises(ValueError, match="niveaux inconnus"):
+        recipe_head("segformer", pyramid, 3, levels=[])
+    with pytest.raises(ValueError, match="norm inconnue"):
+        recipe_head("segformer", pyramid, 3, norm="groupnorm")
+
+
 # --- soft_argmax --------------------------------------------------------------------------
 
 

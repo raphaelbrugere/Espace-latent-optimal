@@ -1,0 +1,8 @@
+# Neck segformer : decodeur all-MLP de SegFormer (Xie et al., 2021), cartes concatenees.
+# Fourni a l'execution : feature_info (backbone). S'utilise avec head=conv_seg ; ConvNeXt :
+# neck=segformer neck.norm=batchnorm (cartes d'amplitudes tres differentes).
+_target_: latentopt.models.necks.SegFormerNeck
+_partial_: true
+channels: 64 # largeur de chaque carte projetee et de la sortie
+levels: null # cartes a fusionner, ex. [stage2, stage3, stage4] ; null = toutes
+norm: none # normalisation de chaque carte avant sa projection : none | batchnorm
