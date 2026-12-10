@@ -4,9 +4,8 @@
     lo pretrain backbone=vit_s8                      # local
     lo pretrain experiment=<nom> launcher=long -m    # job Slurm (slurm/README.md)
 
-Le run ecrit dans results/<donnees>-<archi>-<methode>-<date>/backbone/ (voir latentopt/run.py
-et latentopt/hub.py), et est suivi dans MLflow (experience pretrain/<experiment_name>).
-Les entrainements downstream de ce backbone iront dans le meme dossier results/<run>/.
+Le run ecrit dans results/<donnees>-<archi>-<methode>-<date>/backbone/ et est suivi dans MLflow
+(pretrain/<experiment_name>). Les downstream de ce backbone vont dans results/<run>/.
 """
 
 import logging
@@ -38,7 +37,10 @@ def views_transform(cfg: DictConfig) -> MultiViewTransform:
     `env.augment_on_gpu` choisit ou elles sont calculees (methods/views.py)."""
     augment = OmegaConf.to_container(cfg.method.augment, resolve=True)
     return MultiViewTransform(
-        cfg.data.img_size, cfg.method.num_views, **augment, on_gpu=cfg.env.augment_on_gpu
+        cfg.data.img_size,
+        cfg.method.num_views,
+        **augment,
+        on_gpu=cfg.env.augment_on_gpu,
     )
 
 
@@ -46,23 +48,24 @@ def build(cfg: DictConfig) -> tuple[LeJEPAModule, DataLoader, DataLoader | None]
     """Config -> module Lightning et DataLoaders ; aucun entrainement (le sondage du GPU de
     run.resolve_device est mis en cache)."""
     m = cfg.method
+    workers = cfg.env.num_workers
+
+    # Donnees d'entrainement : chaque image donne V vues augmentees
     source = instantiate(cfg.data.source)
     views = views_transform(cfg)
-    workers = cfg.env.num_workers
     train = DataLoader(
         Subset(source, range(len(source)), views),
         batch_size=m.batch_size,
-        shuffle=True,
-        drop_last=True,
+        shuffle=m.shuffle,
+        drop_last=m.drop_last,
         num_workers=workers,
         persistent_workers=workers > 0,
         # copie vers le GPU asynchrone ; ~100 Mo par pas (25 en uint8, env.augment_on_gpu),
         # seul DataLoader ou cela compte
         pin_memory=run.resolve_device(cfg.env.device) == "cuda",
     )
-    # val de la sonde en ligne ; probe_task null (pool sans tache de classification) : pas de
-    # sonde, donc pas de validation. Non persistant, a garder : recreer ses workers a
-    # chaque epoch tire un nombre aleatoire, et le rendre persistant decalerait l'alea
+    # Validation : sonde en ligne, absente si le pool n'a pas de tache de classification.
+    # Non persistant, a garder : recreer les workers a chaque epoch tire un nombre aleatoire
     probe_task = cfg.data.get("probe_task")
     val = (
         DataLoader(get_task(probe_task).dataset("val"), batch_size=256, num_workers=workers)
@@ -70,18 +73,25 @@ def build(cfg: DictConfig) -> tuple[LeJEPAModule, DataLoader, DataLoader | None]
         else None
     )
 
+    # Modele et optimiseur, augmentations GPU si elles sont calculees sur le GPU
     model = instantiate(m.model)(backbone=instantiate(cfg.backbone))
     module = LeJEPAModule(
-        model, instantiate(m.optimizer), warmup_epochs=m.warmup_epochs, augment=views.gpu
+        model,
+        instantiate(m.optimizer),
+        warmup_epochs=m.warmup_epochs,
+        augment=views.gpu,
     )
     return module, train, val
 
 
 @hydra.main(version_base="1.3", config_path=CONFIGS_DIR, config_name="pretrain")
 def main(cfg: DictConfig) -> None:
-    # la config fait foi pour l'emplacement des donnees (lu par latentopt.data.paths)
+    """Pre-entraine le backbone de la config, de la preparation du dossier a l'export."""
+    # Chemins passes par variables d'environnement, lues par le reste du code
     os.environ["DATA_ROOT"] = cfg.env.data_root
-    os.environ["OUTPUT_ROOT"] = cfg.env.results_root  # runs designes par leur nom (hub.locate)
+    os.environ["OUTPUT_ROOT"] = cfg.env.results_root  # designes par nom (hub.locate)
+
+    # Preparation : reprise eventuelle, dossier du run, verifications et journaux
     ckpt = run.resume_checkpoint(cfg.resume)  # avant tout calcul : chemin faux = arret
     run_dir = Path(HydraConfig.get().runtime.output_dir)
     git = run.prepare(cfg, run_dir)
@@ -89,14 +99,16 @@ def main(cfg: DictConfig) -> None:
     run.apply_grad_checkpointing(cfg, settings["accelerator"])  # auto : resolu sur le noeud
     run.write_config(cfg, run_dir)  # config.yaml : la valeur utilisee, lue par internal.load
     mlflow = run.mlflow_logger(cfg, "pretrain", run_dir, git)
-    # torch.manual_seed, plus random et numpy ; workers seedes par torch
-    L.seed_everything(cfg.seed, workers=False)
+    L.seed_everything(cfg.seed, workers=False)  # torch, random, numpy ; workers seedes par torch
 
+    # Modele, donnees et compilation
     module, train, val = build(cfg)
     compiled = run.resolve_compile(cfg.env.compile, settings["accelerator"])
     if compiled:
         os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")  # defaut actuel, sans avertissement
         module.model.backbone.compile()  # en place : state_dict inchange (backbone.pt, last.ckpt)
+
+    # Entrainement
     trainer = L.Trainer(
         max_epochs=cfg.method.epochs,
         limit_train_batches=cfg.method.max_steps_per_epoch,
@@ -117,10 +129,12 @@ def main(cfg: DictConfig) -> None:
         settings, compiled, cfg.backbone.get("grad_checkpointing"), len(train.dataset),
     )  # fmt: skip
 
+    # Pre-entrainement, puis duree en heures
     t0 = time.time()
     trainer.fit(module, train, val, ckpt_path=ckpt)
     hours = (time.time() - t0) / 3600
 
+    # Export du backbone et de ses metriques finales
     final = {k: float(v) for k, v in trainer.callback_metrics.items()}
     payload = run.save_backbone(
         run_dir,

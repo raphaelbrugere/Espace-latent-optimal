@@ -37,6 +37,8 @@ augment:
   hflip_p: 0.5
 epochs: 800
 batch_size: 128 # batch global, en images (x num_views passes dans le backbone)
+shuffle: true # melange les images a chaque epoch
+drop_last: true # ignore le dernier lot s'il est incomplet (tous les lots ont la meme taille)
 max_steps_per_epoch: null # entier pour raccourcir une epoch (smoke run)
 warmup_epochs: 1
 
