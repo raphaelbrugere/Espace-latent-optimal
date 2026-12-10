@@ -69,7 +69,7 @@ aval ne passent pas par ce groupe : ils sont choisis par `task=`.
 | `source._target_` | `<module>.DATASET.pretraining_images` : les images du pool ([DATASETS.md](DATASETS.md)) |
 | `img_size` | résolution du pré-entraînement |
 | `num_probe_classes` | classes de la sonde en ligne ; `null` = pas de sonde |
-| `probe_task` | tâche dont le val sert à la sonde ; `null` = pas de validation |
+| `probe_task` | tâche de **classification** dont le val sert à la sonde linéaire (précision) ; `null` = pas de validation. Segmentation et détection ne sont pas supportées ici : leur évaluation se fait après, par `lo train` et `lo eval` |
 
 | Fichier | Pool | Sonde |
 |---|---|---|
