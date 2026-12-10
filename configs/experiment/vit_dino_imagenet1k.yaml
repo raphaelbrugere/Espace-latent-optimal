@@ -1,0 +1,16 @@
+# @package _global_
+# Plafond DINO (issue #13) : ViT-S/8 aux poids DINO (ImageNet-1k, externes), backbone gele,
+# neck + tete de la baseline de chaque tache (configs/task/).
+# Prerequis : lo data prepare dino_vits8 ; lo data prepare (datasets des 5 taches)
+#
+#   lo train experiment=vit_dino_imagenet1k launcher=long -m \
+#       task=imagenette_cls,flowers102_cls,galaxy10_cls,pets_seg,pets_det
+defaults:
+  - override /backbone: vit_s8_dino
+
+experiment_name: dino # garder "dino" : nom deja utilise par les runs publies (MLflow)
+backbone_data: imagenet1k
+backbone_method: dino
+
+# Run publie (Hub) : une relance ajoute ses dossiers downstream/ dates au meme run.
+backbone_run: imagenet1k-vit_s8_dino-dino-20261202_192736
