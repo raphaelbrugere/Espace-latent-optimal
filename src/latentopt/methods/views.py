@@ -63,12 +63,18 @@ class MultiViewTransform:
         self.num_views = num_views
         # le repr des RandomApply ne donne pas `p` : les parametres entrent aussi dans l'empreinte
         self.params = {
-            "size": size, "crop_scale": tuple(crop_scale), "jitter": dict(jitter),
-            "jitter_p": jitter_p, "grayscale_p": grayscale_p, "blur_kernel_size": blur_kernel_size,
-            "blur_sigma": tuple(blur_sigma), "blur_p": blur_p,
-            "solarize_threshold": solarize_threshold, "solarize_p": solarize_p,
+            "size": size,
+            "crop_scale": tuple(crop_scale),
+            "jitter": dict(jitter),
+            "jitter_p": jitter_p,
+            "grayscale_p": grayscale_p,
+            "blur_kernel_size": blur_kernel_size,
+            "blur_sigma": tuple(blur_sigma),
+            "blur_p": blur_p,
+            "solarize_threshold": solarize_threshold,
+            "solarize_p": solarize_p,
             "hflip_p": hflip_p,
-        }  # fmt: skip
+        }
         if on_gpu:
             # Le flip passe avant les etapes du GPU, qu'il ne change pas (operations pixel par
             # pixel, moyenne sur toute l'image, noyau de flou symetrique) : meme distribution.
@@ -80,26 +86,33 @@ class MultiViewTransform:
                 ]
             )
             self.gpu = GpuAugment(
-                jitter, jitter_p, grayscale_p, blur_kernel_size, blur_sigma, blur_p,
-                solarize_threshold, solarize_p,
-            )  # fmt: skip
-            return
-        self.gpu = None
-        self.augment = v2.Compose(
-            [
-                v2.RandomResizedCrop(size, scale=tuple(crop_scale)),
-                v2.RandomApply([v2.ColorJitter(**jitter)], p=jitter_p),
-                v2.RandomGrayscale(p=grayscale_p),
-                v2.RandomApply(
-                    [v2.GaussianBlur(kernel_size=blur_kernel_size, sigma=tuple(blur_sigma))],
-                    p=blur_p,
-                ),
-                v2.RandomSolarize(threshold=solarize_threshold, p=solarize_p),
-                v2.RandomHorizontalFlip(p=hflip_p),
-                v2.ToImage(),
-                v2.ToDtype(torch.float32, scale=True),  # [0, 1] : le backbone normalise
-            ]
-        )
+                jitter,
+                jitter_p,
+                grayscale_p,
+                blur_kernel_size,
+                blur_sigma,
+                blur_p,
+                solarize_threshold,
+                solarize_p,
+            )
+
+        else:
+            self.gpu = None
+            self.augment = v2.Compose(
+                [
+                    v2.RandomResizedCrop(size, scale=tuple(crop_scale)),
+                    v2.RandomApply([v2.ColorJitter(**jitter)], p=jitter_p),
+                    v2.RandomGrayscale(p=grayscale_p),
+                    v2.RandomApply(
+                        [v2.GaussianBlur(kernel_size=blur_kernel_size, sigma=tuple(blur_sigma))],
+                        p=blur_p,
+                    ),
+                    v2.RandomSolarize(threshold=solarize_threshold, p=solarize_p),
+                    v2.RandomHorizontalFlip(p=hflip_p),
+                    v2.ToImage(),
+                    v2.ToDtype(torch.float32, scale=True),  # [0, 1] : le backbone normalise
+                ]
+            )
 
     def fingerprint(self) -> str:
         """Empreinte des augmentations (etapes et parametres), comme `Pipeline.fingerprint`."""
@@ -135,6 +148,7 @@ class GpuAugment:
         solarize_threshold: int,
         solarize_p: float,
     ) -> None:
+
         # plages des facteurs, calculees et validees par torchvision (None : etape absente)
         ranges = v2.ColorJitter(**jitter)
         self.jitter_steps = [
@@ -143,6 +157,7 @@ class GpuAugment:
             (adjust_saturation, ranges.saturation),
             (adjust_hue, ranges.hue),
         ]
+
         self.jitter_p, self.grayscale_p = jitter_p, grayscale_p
         self.blur_kernel_size, self.blur_sigma, self.blur_p = blur_kernel_size, blur_sigma, blur_p
         self.solarize_threshold = solarize_threshold / 255  # seuil uint8 -> image dans [0, 1]
@@ -161,6 +176,7 @@ class GpuAugment:
         shape = views.shape
         x = views.reshape(-1, *shape[-3:]).float().div(255)  # (B, 3, H, W), comme ToDtype
         n, device = len(x), x.device
+
         # en float32 meme sous bf16-mixed : l'autocast arrondirait le flou (conv2d)
         with torch.autocast(device.type, enabled=False):
             x = self.color_jitter(x)
@@ -170,6 +186,7 @@ class GpuAugment:
             x = apply_where(x, blurred, gaussian_blur, self.blur_kernel_size, sigma)
             solarized = draw(n, self.solarize_p, device)
             x = apply_where(x, solarized, solarize, self.solarize_threshold)
+
         # les arrondis float32 (teinte, flou) peuvent sortir de [0, 1] d'un cheveu
         return x.clamp_(0, 1).reshape(shape)
 

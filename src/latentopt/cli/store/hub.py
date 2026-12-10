@@ -83,8 +83,12 @@ def pull(argv: list[str] | None = None) -> int:
         prog="lo hub pull", description="Telecharge des backbones dans leur dossier local."
     )
     p.add_argument("names", nargs="+", help="noms de backbones (depots)")
-    p.add_argument("--only", nargs="+", default=None,
-                   help='motifs des fichiers a prendre, ex. "downstream/pets_seg-*"')  # fmt: skip
+    p.add_argument(
+        "--only",
+        nargs="+",
+        default=None,
+        help='motifs des fichiers a prendre, ex. "downstream/pets_seg-*"',
+    )
     args = p.parse_args(argv)
     for name in args.names:
         print(f"{hub.repo_id(name)} -> {hub.fetch(name, only=args.only)}")

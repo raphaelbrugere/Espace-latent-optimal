@@ -76,8 +76,9 @@ def imported(client: mlflow.MlflowClient) -> dict[str, tuple[str, str | None]]:
     done, token = {}, None
     exps = [e.experiment_id for e in client.search_experiments(view_type=ViewType.ALL)]
     while exps:
-        page = client.search_runs(exps, run_view_type=ViewType.ALL, max_results=1000,
-                                  page_token=token)  # fmt: skip
+        page = client.search_runs(
+            exps, run_view_type=ViewType.ALL, max_results=1000, page_token=token
+        )
         for r in page:
             source = r.data.tags.get("source_run_id")
             if source is None:
@@ -193,8 +194,9 @@ def main(argv: list[str] | None = None) -> None:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     p.add_argument("--no-hub", action="store_true", help="ne lit pas les depots du Hub")
-    p.add_argument("--db", type=Path, default=None,
-                   help="base d'equipe (defaut : <DATA_ROOT>/mlflow.db)")  # fmt: skip
+    p.add_argument(
+        "--db", type=Path, default=None, help="base d'equipe (defaut : <DATA_ROOT>/mlflow.db)"
+    )
     p.add_argument("--include-running", action="store_true")
     args = p.parse_args(argv)
     args.db = args.db or data_root() / MLFLOW_DB
@@ -209,9 +211,11 @@ def main(argv: list[str] | None = None) -> None:
 
     # Fusion, puis bilan
     counts = sync(dirs, args.db, args.include_running)
-    print(f"{counts['imported']} importes, {counts['present']} deja presents, "
-          f"{counts['running']} en cours ignores, {counts['updated']} mis a jour "
-          f"-> {args.db}")  # fmt: skip
+    print(
+        f"{counts['imported']} importes, {counts['present']} deja presents, "
+        f"{counts['running']} en cours ignores, {counts['updated']} mis a jour "
+        f"-> {args.db}"
+    )
 
 
 if __name__ == "__main__":

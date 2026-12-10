@@ -1,32 +1,23 @@
-"""Cache des features d'un backbone gele, pour entrainer et evaluer des tetes sans
-recalculer le backbone a chaque epoch.
+"""Cache des features d'un backbone gele : on extrait une fois, puis on entraine et evalue les
+tetes sans relancer le backbone.
 
-    data/features/<date de creation>_<sha backbone[:16]>/
-    |-- info.json                                    backbone (config, origine), date
-    `-- <tache>/<split>[_<version>]__<empreinte>__<precision>__<cles>.pt
+Emplacement : data/features/<date>_<sha du backbone[:16]>/, avec info.json et un fichier par
+tache, split, version d'augmentation, empreinte du pipeline, precision et cles.
 
-- Dossier : la date (AAAA-MM-JJ_HH-MM-SS) le rend lisible et triable ; l'empreinte des
-  poids permet de le retrouver (`*_<sha>`) : un backbone relit toujours ses propres
-  features, jamais celles d'un autre.
-- Jobs simultanes (les 5 taches d'un backbone en parallele, `-m` sur le DCE) : tous
-  retiennent le plus ancien dossier `*_<sha>`, et chaque fichier est ecrit sous un nom
-  temporaire puis renomme. Un job ne lit donc jamais un fichier a moitie ecrit ; au pire,
-  deux jobs extraient la meme chose.
+Ce qui rend le cache sur :
+- Un backbone ne relit que ses propres features : le sha est dans le nom du dossier.
+- Le nom de fichier contient tout ce qui change le resultat (pipeline, precision, cles) : une
+  modification du traitement des images produit de nouvelles features, jamais une relecture
+  des anciennes. FORMAT ne change que si le format du fichier change.
+- Une ecriture est atomique : un fichier est nomme en temporaire puis renomme, donc un job
+  ne lit jamais un fichier a moitie ecrit, meme si plusieurs jobs travaillent en parallele.
 
-- Cles : seules les entrees lues par le neck (`neck.in_keys`, reprises par
-  `Downstream.in_keys`) sont stockees : `embed` pese ~2 Ko par image, les 4 cartes d'un
-  ViT-S/8 en 128px ~0,8 Mo (fp16).
-- Augmentation : elle ne commute pas avec le backbone. Chaque version d'une augmentation
-  `Enumerate` (ex. inchangee / retournee) est donc extraite une fois (`Pipeline.variants`),
-  et `CachedFeatures` en tire une au hasard, uniformement, a chaque passage : meme
-  distribution d'augmentation que sans cache, tirages differents.
-- Precision : features stockees dans le dtype produit par le backbone (autocast), donc
-  sans perte par rapport a un calcul a la volee. Elle fait partie du nom de fichier : des
-  features fp32 ne sont jamais relues pour un run fp16.
-- Empreinte : celle du pipeline de la version (`Pipeline.fingerprint` : preparation,
-  augmentation, resolution) est dans le nom du fichier. Modifier le traitement des images
-  ne relit donc jamais d'anciennes features : elles sont recalculees. FORMAT ne change
-  qu'avec le format du fichier lui-meme.
+Ce qui est stocke :
+- Seules les entrees lues par le neck (`in_keys`) : le reste du backbone n'est pas garde.
+- Dans le dtype produit par l'autocast du backbone : pas de perte par rapport a un calcul a
+  la volee. Une precision differente donne un autre fichier.
+- Chaque version d'une augmentation (ex. image inchangee et retournee) est extraite une fois.
+  Au chargement, une version est tiree au hasard a chaque passage, comme sans cache.
 """
 
 import json
@@ -73,14 +64,20 @@ def backbone_dir(sha: str, info: dict | None = None) -> Path:
     ancien, et le perdant supprime le sien (encore vide : seulement info.json)."""
     root = features_root()
     pattern = f"*_{sha[:16]}"
+
+    # Dossier deja present : on le reprend
     existing = sorted(root.glob(pattern))
     if existing:
         return existing[0]
+
+    # Sinon on le cree, avec info.json ecrit de facon atomique
     path = root / f"{time.strftime('%Y-%m-%d_%H-%M-%S')}_{sha[:16]}"
     path.mkdir(parents=True, exist_ok=True)  # meme seconde : meme dossier
     created = time.strftime("%Y-%m-%d %H:%M:%S")
     text = json.dumps({"backbone_sha256": sha, "created": created, **(info or {})}, indent=2)
     _write_atomic(path / "info.json", lambda f: f.write_text(text + "\n", encoding="utf-8"))
+
+    # Course entre jobs : si un autre a cree un dossier plus ancien, on garde celui-la
     oldest = sorted(root.glob(pattern))[0]
     if oldest != path:
         shutil.rmtree(path, ignore_errors=True)
@@ -115,18 +112,27 @@ def extract(
     precision: str,
 ) -> dict[str, Any]:
     """Features `keys` de tout le dataset (ordre conserve) et cibles, sous autocast."""
+
+    # Backbone en mode evaluation, sur le device demande
     backbone = backbone.to(device).eval()
     dtype = AUTOCAST[precision]
     feats, targets = {k: [] for k in keys}, []
     loader = DataLoader(
-        dataset, batch_size=batch_size, num_workers=num_workers, collate_fn=_images_and_targets
+        dataset,
+        batch_size=batch_size,
+        num_workers=num_workers,
+        collate_fn=_images_and_targets,
     )
+
+    # Par lots : features gardees sur le CPU pour ne pas saturer la memoire GPU
     for x, y in loader:
         with torch.autocast(device.type, dtype=dtype, enabled=dtype is not None):
             out = backbone(x.to(device))
         for k in keys:
             feats[k].append(out[k].cpu())
         targets.extend(y)
+
+    # Concatenation des lots, dans l'ordre du dataset
     return {"feats": {k: torch.cat(v) for k, v in feats.items()}, "targets": targets}
 
 
@@ -197,18 +203,33 @@ class FeatureStore:
     def _load_or_extract(
         self, task: Task, split: str, variant: str, pipeline: Pipeline, keys: list[str]
     ) -> dict[str, Any]:
+
+        # Chemin du fichier : il contient l'empreinte du pipeline et la precision
         fp = pipeline.fingerprint()
         path = cache_path(self.dir, task.name, split, variant, fp, self.precision, keys)
+
+        # Deja en cache : on le relit, apres verification qu'il vient du meme backbone
         if path.exists():
             entry = torch.load(path, map_location="cpu", weights_only=False, mmap=True)
             coherent = entry["backbone_sha256"] == self.sha and entry["format"] == FORMAT
             if not coherent or entry["meta"]["precision"] != self.precision:
                 raise ValueError(f"{path} : cache incoherent, le supprimer pour le recalculer")
             return entry
+
+        # Sinon : extraction de toutes les images du split, pour cette version du pipeline
         label = f"{task.name}/{split}" + (f" ({variant})" if variant else "")
         log.info("extraction des features %s -> %s", label, path)
-        entry = extract(self.backbone, task.build(split, pipeline), keys, self.batch_size,
-                        self.num_workers, self.device, self.precision)  # fmt: skip
+        entry = extract(
+            self.backbone,
+            task.build(split, pipeline),
+            keys,
+            self.batch_size,
+            self.num_workers,
+            self.device,
+            self.precision,
+        )
+
+        # Metadonnees, puis ecriture atomique dans le cache
         entry["meta"] = {
             "task": task.name,
             "split": split,

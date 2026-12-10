@@ -126,8 +126,11 @@ def main(cfg: DictConfig) -> None:
     )
     log.info(
         "Trainer %s | compile %s | grad_checkpointing %s | %d images de pre-entrainement",
-        settings, compiled, cfg.backbone.get("grad_checkpointing"), len(train.dataset),
-    )  # fmt: skip
+        settings,
+        compiled,
+        cfg.backbone.get("grad_checkpointing"),
+        len(train.dataset),
+    )
 
     # Pre-entrainement, puis duree en heures
     t0 = time.time()

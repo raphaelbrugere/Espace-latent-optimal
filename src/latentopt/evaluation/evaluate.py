@@ -160,8 +160,12 @@ def evaluate_downstream(
             # Meme graine que `lo train` : un backbone a poids aleatoires doit avoir les memes poids
             torch.manual_seed(cfg.seed)
             backbone = instantiate(cfg.backbone).eval()
-            backbones[key] = (backbone, weights_hash(backbone), count_params(backbone),
-                              backbone_info(cfg))  # fmt: skip
+            backbones[key] = (
+                backbone,
+                weights_hash(backbone),
+                count_params(backbone),
+                backbone_info(cfg),
+            )
 
         # Tete et neck reconstruits sur le backbone partage, avec leurs violations eventuelles
         backbone, sha, n_params, info = backbones[key]
@@ -178,11 +182,18 @@ def evaluate_downstream(
             store = FeatureStore(backbone, device, precision, num_workers, info=cache_info)
             dataset = store.dataset(task, split, task.eval_pipeline, model.in_keys)
             native = task.collate_fn is not None  # cibles de segmentation gardees a leur taille
-            loader = DataLoader(dataset, batch_size=batch_size,
-                                collate_fn=collate(native_targets=native))  # fmt: skip
+            loader = DataLoader(
+                dataset,
+                batch_size=batch_size,
+                collate_fn=collate(native_targets=native),
+            )
         else:
-            loader = DataLoader(task.dataset(split), batch_size=batch_size,
-                                num_workers=num_workers, collate_fn=task.collate_fn)  # fmt: skip
+            loader = DataLoader(
+                task.dataset(split),
+                batch_size=batch_size,
+                num_workers=num_workers,
+                collate_fn=task.collate_fn,
+            )
 
         # Resultat de cet entrainement
         metrics = score(backbone, model, task, loader, device, precision)
@@ -199,15 +210,21 @@ def evaluate_downstream(
                 "backbone": n_params,
                 "neck": count_params(model.neck),
                 "head": count_params(model.head),
-            },  # fmt: skip
+            },
             "backbone": {"sha256": sha, **info},
             "seed": ckpt.get("seed"),
             "pipeline": task.eval_pipeline.fingerprint(),
             "violations": issues,
         }
         flag = "" if not issues else "   VIOLATION : " + "; ".join(issues)
-        log.info("%s : %s %s = %.4f%s", head_dir.name, split, task.primary_metric,
-                 metrics[task.primary_metric], flag)  # fmt: skip
+        log.info(
+            "%s : %s %s = %.4f%s",
+            head_dir.name,
+            split,
+            task.primary_metric,
+            metrics[task.primary_metric],
+            flag,
+        )
     return out
 
 

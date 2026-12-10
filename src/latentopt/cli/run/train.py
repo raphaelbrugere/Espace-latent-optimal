@@ -186,11 +186,17 @@ def main(cfg: DictConfig) -> None:
     module, train, val = build(cfg)
     task, downstream = module.task, module.downstream
     neck_name, head_name = names(cfg.get("neck_from"))
-    log.info("%s : neck %s (%s, %s parametres%s), tete %s (%s, %s parametres)",
-             task.name, neck_name, type(downstream.neck).__name__,
-             f"{count_params(downstream.neck):,}",
-             ", gele" if module.freeze_neck else "", head_name, type(downstream.head).__name__,
-             f"{count_params(downstream.head):,}")  # fmt: skip
+    log.info(
+        "%s : neck %s (%s, %s parametres%s), tete %s (%s, %s parametres)",
+        task.name,
+        neck_name,
+        type(downstream.neck).__name__,
+        f"{count_params(downstream.neck):,}",
+        ", gele" if module.freeze_neck else "",
+        head_name,
+        type(downstream.head).__name__,
+        f"{count_params(downstream.head):,}",
+    )
 
     # Journaux CSV et MLflow, checkpoint du dernier etat dans le dossier du run
     trainer = L.Trainer(
@@ -199,7 +205,10 @@ def main(cfg: DictConfig) -> None:
         limit_val_batches=cfg.trainer.limit_val_batches,
         log_every_n_steps=cfg.trainer.log_every_n_steps,
         default_root_dir=run_dir,
-        logger=[CSVLogger(save_dir=run_dir, name="", version=""), *filter(None, [mlflow])],
+        logger=[
+            CSVLogger(save_dir=run_dir, name="", version=""),
+            *filter(None, [mlflow]),
+        ],
         callbacks=[
             ModelCheckpoint(dirpath=run_dir / "checkpoints", save_last=True, save_top_k=0),
             run.LogProgress(),
@@ -211,8 +220,11 @@ def main(cfg: DictConfig) -> None:
     trainer.fit(module, train, val, ckpt_path=ckpt)
 
     # Scores de validation, sans le prefixe "val/" des metriques Lightning
-    scores = {k.removeprefix("val/"): float(v) for k, v in trainer.callback_metrics.items()
-              if k.startswith("val/")}  # fmt: skip
+    scores = {
+        k.removeprefix("val/"): float(v)
+        for k, v in trainer.callback_metrics.items()
+        if k.startswith("val/")
+    }
 
     # Neck et backbone repasses sur le CPU avant la sauvegarde
     backbone, neck = module.backbone.cpu(), downstream.neck.cpu()
@@ -224,8 +236,15 @@ def main(cfg: DictConfig) -> None:
     else:  # neck appris avec la tete : dans le meme dossier
         folder = run_dir
         neck_cfg = OmegaConf.to_container(cfg.neck, resolve=True)
-        neck_sha = save_neck(neck, run_dir / "neck.pt", backbone, seed=cfg.seed, config=neck_cfg,
-                             name=neck_name, task=task.name)  # fmt: skip
+        neck_sha = save_neck(
+            neck,
+            run_dir / "neck.pt",
+            backbone,
+            seed=cfg.seed,
+            config=neck_cfg,
+            name=neck_name,
+            task=task.name,
+        )
     # Reference au dossier du neck, relative a downstream/ quand il y est
     try:
         root = hub.run_root(run_dir)
@@ -234,8 +253,17 @@ def main(cfg: DictConfig) -> None:
         neck_ref = folder.resolve().as_posix()
 
     # Tete sauvegardee, avec les empreintes du backbone et du neck pour les verifications
-    sha = save_head(downstream.head.cpu(), run_dir / "head.pt", backbone, neck, seed=cfg.seed,
-                    val=scores, epochs=cfg.epochs, task=task.name, neck_dir=neck_ref)  # fmt: skip
+    sha = save_head(
+        downstream.head.cpu(),
+        run_dir / "head.pt",
+        backbone,
+        neck,
+        seed=cfg.seed,
+        val=scores,
+        epochs=cfg.epochs,
+        task=task.name,
+        neck_dir=neck_ref,
+    )
 
     # Resume du run : taches, metriques, recette, empreintes et provenance
     results = {
@@ -271,7 +299,12 @@ def main(cfg: DictConfig) -> None:
     # marque le run termine (hub.parts)
     run.write_results(run_dir, results)
     run.mlflow_finish(mlflow, results)
-    log.info("%s : val %s = %.4f", task.name, task.primary_metric, scores[task.primary_metric])
+    log.info(
+        "%s : val %s = %.4f",
+        task.name,
+        task.primary_metric,
+        scores[task.primary_metric],
+    )
 
 
 if __name__ == "__main__":

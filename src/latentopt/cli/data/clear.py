@@ -28,8 +28,14 @@ from latentopt.hub import results_root
 
 KEEP = {".gitkeep"}
 # Crees a la racine du projet par les outils (pytest, ruff, mypy, Hydra, Lightning), pas par le code
-ROOT_CACHES = [".pytest_cache", ".ruff_cache", ".mypy_cache", "outputs", "multirun",
-               "lightning_logs"]  # fmt: skip
+ROOT_CACHES = [
+    ".pytest_cache",
+    ".ruff_cache",
+    ".mypy_cache",
+    "outputs",
+    "multirun",
+    "lightning_logs",
+]
 # Crees a la racine par `mlflow ui` lance sans argument
 ROOT_MLFLOW = ["mlflow.db", "mlruns", "mlartifacts"]
 # Pas de recherche de __pycache__ ici : .venv est gere par uv, data/ et results/ sont trop gros
@@ -74,8 +80,13 @@ TARGETS: dict[str, Callable[[], list[Path]]] = {
 def tracked() -> set[Path]:
     """Fichiers suivis par git et leurs dossiers parents ; vide hors d'un depot git."""
     try:
-        out = subprocess.run(["git", "ls-files", "-z"], cwd=PROJECT_ROOT, capture_output=True,
-                             check=True, text=True).stdout  # fmt: skip
+        out = subprocess.run(
+            ["git", "ls-files", "-z"],
+            cwd=PROJECT_ROOT,
+            capture_output=True,
+            check=True,
+            text=True,
+        ).stdout
     except (OSError, subprocess.CalledProcessError):
         return set()
     files = [(PROJECT_ROOT / f).resolve() for f in out.split("\0") if f]
@@ -120,9 +131,20 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     which = p.add_mutually_exclusive_group(required=True)
-    which.add_argument("-a", "--all", action="store_true", help="toutes les cibles")
-    which.add_argument("-t", "--target", nargs="+", choices=list(TARGETS), metavar="CIBLE",
-                       help=f"parmi {', '.join(TARGETS)}")  # fmt: skip
+    which.add_argument(
+        "-a",
+        "--all",
+        action="store_true",
+        help="toutes les cibles",
+    )
+    which.add_argument(
+        "-t",
+        "--target",
+        nargs="+",
+        choices=list(TARGETS),
+        metavar="CIBLE",
+        help=f"parmi {', '.join(TARGETS)}",
+    )
     args = p.parse_args(argv)
 
     # Sans doublon, dans l'ordre saisi

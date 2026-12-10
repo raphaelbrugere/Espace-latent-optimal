@@ -59,7 +59,11 @@ def main(cfg: DictConfig) -> None:
 
         # En dernier : marque l'evaluation terminee (hub.parts)
         write(eval_dir, entry)
-        log.info("%s -> %s", trained.name, eval_dir / "results.json")
+        log.info(
+            "%s -> %s",
+            trained.name,
+            eval_dir / "results.json",
+        )
 
 
 if __name__ == "__main__":
