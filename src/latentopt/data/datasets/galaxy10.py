@@ -1,11 +1,8 @@
-"""Galaxy10 DECaLS : 17 736 images 256px, 10 classes morphologiques desequilibrees.
+"""Galaxy10 DECaLS : classification a 10 classes, desequilibrees. Splits : docs/DATASETS.md.
 
-Source : Hugging Face, revision epinglee, train et test HF concatenes dans cet ordre.
-Pas de split officiel exploitable : stratifie 80/10/10 fige, indexe
-par ligne de cette concatenation.
-
-Le telechargement passe par le cache HF puis `save_to_disk` ; le chargement lit
-uniquement ce dossier (`load_from_disk`), sans aucun acces reseau.
+Les ids sont des numeros de ligne de la concatenation train + test de Hugging Face. Le
+telechargement passe par le cache HF puis `save_to_disk` ; le chargement lit uniquement ce
+dossier, sans acces reseau.
 """
 
 import shutil
@@ -82,6 +79,7 @@ class Galaxy10(DownloadableDataset):
         return ((root or datasets_root()) / FOLDER).exists()
 
     def download(self, root: Path | None = None, force: bool = False) -> None:
+        """Telecharge train et test via le cache HF, copie en `save_to_disk`, puis vide le cache."""
         from datasets import concatenate_datasets, load_dataset
 
         root = root or datasets_root()

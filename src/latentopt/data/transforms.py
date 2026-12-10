@@ -1,5 +1,8 @@
 """Traitement des images des taches aval (evaluation et entrainement des tetes).
 
+Regle : `prepare` fait partie du protocole. La modifier change les scores, et invalide le
+cache de features, dont la cle contient l'empreinte du pipeline (`fingerprint`).
+
 Un `Pipeline` applique a (image, cible), dans cet ordre :
     augment   aleatoire, entrainement seulement (ex. `hflip()`) ; None a l'evaluation
     prepare   deterministe, toujours : taille et conversion (`center_crop`, `square`)
@@ -7,9 +10,8 @@ puis convertit la cible au format du modele. Les etapes sont des transforms torc
 la cible (masque `tv_tensors.Mask`, boites `tv_tensors.BoundingBoxes`) suit l'image toute
 seule, quelles que soient les augmentations combinees.
 
-`prepare` fait partie du protocole : la modifier change les scores. Le cache de features
-calcule toutes les versions d'une augmentation `Enumerate` (voir `Pipeline.variants`), et
-l'empreinte d'un pipeline (`fingerprint`) entre dans sa cle.
+Le cache de features calcule toutes les versions d'une augmentation `Enumerate` (voir
+`Pipeline.variants`).
 
 Les images sortent en float32 dans [0, 1] : c'est le backbone qui normalise
 (models/contract.py). Les vues du pre-entrainement sont ailleurs (methods/views.py).
@@ -28,9 +30,8 @@ from torchvision.transforms.v2 import functional as TF
 
 
 class Resize(v2.Resize):
-    """`v2.Resize`, sauf pour les masques : plus proche voisin "exact", celui de PIL. Le plus
-    proche voisin par defaut de torchvision choisit d'autres pixels (une centaine de pixels
-    de classe differents sur un masque 128x128)."""
+    """`v2.Resize`, sauf pour les masques : plus proche voisin `NEAREST_EXACT`, comme PIL. Le
+    mode par defaut de torchvision deplace des pixels de classe, ce qui fausse les masques."""
 
     def transform(self, inpt: Any, params: dict[str, Any]) -> Any:
         if isinstance(inpt, tv_tensors.Mask):
@@ -43,8 +44,8 @@ class Resize(v2.Resize):
 
 class ToFloatImage(v2.Transform):
     """Image -> (3, H, W) float32 dans [0, 1] ; la cible n'est pas touchee. Remplace
-    `ToImage` + `ToDtype`, dont le repr tait le type : il est ici dans le repr, donc dans
-    l'empreinte du pipeline."""
+    `ToImage` + `ToDtype`, dont le repr ne montre pas le type : ici, il apparait dans le repr,
+    donc dans l'empreinte du pipeline."""
 
     def transform(self, inpt: Any, params: dict[str, Any]) -> Any:
         if isinstance(inpt, (Image.Image, tv_tensors.Image)):
@@ -62,7 +63,8 @@ def center_crop(size: int) -> v2.Compose:
 
 def square(size: int) -> v2.Compose:
     """Resize anisotrope en carre, sans crop : rien n'est coupe (objets centres, masques,
-    boites). L'IoU entre boites alignees est invariante par ce scaling des axes."""
+    boites). Les deux axes sont multiplies par des facteurs differents, mais les aires
+    d'une intersection et d'une union changent du meme facteur : l'IoU ne bouge pas."""
     return v2.Compose([Resize([size, size]), ToFloatImage()])
 
 
@@ -106,14 +108,15 @@ def hflip() -> Enumerate:
 def to_model_target(target: Any, size: tuple[int, int]) -> Any:
     """Cible torchvision -> format du modele : label int inchange ; masque -> (H, W) int64 ;
     {"box": BoundingBoxes (1, 4) en pixels, "label"} -> {"box": (4,) xyxy dans [0, 1],
-    "label": tenseur int64}. `size` : (H, W) de l'image au moment de la conversion."""
+    "label": tenseur int64}. `size` : (H, W) de l'image au moment de la conversion.
+    La normalisation des boites suit la convention de docs/DATASETS.md."""
     if isinstance(target, tv_tensors.Mask):
         return target.as_subclass(Tensor).to(torch.int64)
     if isinstance(target, dict):
         if not target["box"].is_floating_point():
             raise TypeError(
-                "boites entieres : torchvision les arrondit au pixel a chaque transform, "
-                "les creer en float32 dans la source"
+                "boites entieres : torchvision les arrondit a chaque transform, perdant de la "
+                "precision ; les creer en float32 dans la source"
             )
         h, w = size
         box = target["box"].as_subclass(Tensor)[0] / torch.tensor([w, h, w, h])
@@ -124,9 +127,12 @@ def to_model_target(target: Any, size: tuple[int, int]) -> Any:
 @dataclass(frozen=True)
 class Pipeline:
     """(image PIL, cible torchvision) -> (image (3, size, size) float32 [0, 1], cible du
-    modele). `native_target` : la cible garde sa resolution d'origine (evaluation de la
-    segmentation : la metrique y remonte les logits, la perte de resolution de la tete est
-    donc penalisee)."""
+    modele).
+
+    `native_target=True` : seule l'image est preparee, la cible garde sa resolution d'origine
+    (evaluation de la segmentation). La tete produit ses logits a la resolution de l'image
+    preparee ; la metrique les remonte a la resolution de la cible. Une tete qui perd en
+    resolution est donc penalisee."""
 
     prepare: v2.Transform
     augment: v2.Transform | None = None

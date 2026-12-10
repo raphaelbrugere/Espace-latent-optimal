@@ -1,8 +1,4 @@
-"""Imagenette 160px (fast.ai) : 10 classes faciles d'ImageNet, ~9,5k images de train.
-
-Splits : train / val = holdout 95/5 du train officiel (fige) ; test = val officiel.
-Pool de pre-entrainement du protocole : tout le train officiel, sans labels.
-"""
+"""Imagenette 160px (fast.ai) : classification a 10 classes. Splits figes, voir docs/DATASETS.md."""
 
 from collections.abc import Callable
 from pathlib import Path
@@ -74,6 +70,7 @@ class Imagenette(DownloadableDataset):
         return {"cls": self.build}
 
     def build(self, split: str, transform: Callable, root: Path | None = None) -> Subset:
+        """Subset du split demande : `test` lit le val officiel, les autres le train officiel."""
         self.freeze_splits(root)  # cree le JSON s'il manque, sinon ne fait rien
         source = ImagenetteSource("val" if split == "test" else "train", root)
         return Subset(source, splits.indices(self.NAME, split, source.ids()), transform)

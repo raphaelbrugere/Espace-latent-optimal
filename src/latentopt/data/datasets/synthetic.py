@@ -1,8 +1,8 @@
-"""Datasets generes, pour le smoke run, la CI et les tests : aucun fichier, CPU, quelques
-secondes. Memes formats de cible que les vrais datasets ; les scores n'ont aucun sens.
+"""Datasets generes pour le smoke run, la CI et les tests. Memes formats de cible que les vrais
+datasets, mais les scores n'ont aucun sens.
 
-Images de segmentation et de detection non carrees : elles exercent la metrique a
-resolution native et la normalisation des boites.
+Les images de segmentation et de detection ne sont pas carrees : elles exercent la metrique
+a resolution native et la normalisation des boites.
 """
 
 from collections.abc import Callable
