@@ -45,6 +45,8 @@ cache_features: true
 # Recette de la baseline des tetes
 max_steps_per_epoch: null
 batch_size: 64
+shuffle: true # entrainement seulement : la validation reste dans l'ordre
+drop_last: true # entrainement seulement : ignore le dernier lot incomplet
 precision: fp16 # fp16 | bf16 | fp32
 optimizer: # AdamW
   lr: 1.0e-3

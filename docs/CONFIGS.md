@@ -69,7 +69,7 @@ aval ne passent pas par ce groupe : ils sont choisis par `task=`.
 | `source._target_` | `<module>.DATASET.pretraining_images` : les images du pool ([DATASETS.md](DATASETS.md)) |
 | `img_size` | résolution du pré-entraînement |
 | `num_probe_classes` | classes de la sonde en ligne ; `null` = pas de sonde |
-| `probe_task` | tâche dont le val sert à la sonde ; `null` = pas de validation |
+| `probe_task` | tâche de **classification** dont le val sert à la sonde linéaire (précision) ; `null` = pas de validation. Segmentation et détection ne sont pas supportées ici : leur évaluation se fait après, par `lo train` et `lo eval` |
 
 | Fichier | Pool | Sonde |
 |---|---|---|
@@ -142,6 +142,7 @@ du neck et de la tête sont comptés séparément dans `results.json`.
 | `mlflow` | base MLflow par run ; `false` = désactivé ([MLFLOW.md](MLFLOW.md#limites) pour `MLFLOW_TRACKING_URI`) |
 | `num_workers`, `device`, `progress_bar` | DataLoader, matériel, affichage |
 | `grad_checkpointing` | recalcule les activations du backbone au backward dans `lo pretrain` : moins de mémoire GPU, plus lent, même résultat. `false` par défaut ; `auto` sur `dce` : activé sur un GPU de moins de 20 Go (pourquoi ce seuil : [slurm/README.md](../slurm/README.md#nœuds-gpu), Mémoire GPU). `lo pretrain` écrit la valeur résolue dans `backbone.grad_checkpointing` de `config.yaml` (les yaml de backbone n'ont pas cette clé) |
+| `augment_on_gpu` | `lo pretrain` : couleur, niveaux de gris, flou et solarisation des vues sont calculés sur le GPU, par lot, au lieu des workers ; les workers ne font plus que recadrer et retourner (`methods/views.py`). `false` par défaut. Même distribution de vues, pas les mêmes tirages : à graine égale, les vues diffèrent, et l'empreinte du pipeline aussi. À activer quand le CPU freine l'entraînement ([slurm/README.md](../slurm/README.md#réglages-de-env-et-ressources)) |
 | `allow_dirty` | `true` : autorise un run sur le DCE avec un arbre git non commité (garde-fou de CONTRIBUTING.md). `false` par défaut ; les configs smoke la surchargent à `true` ; `lo eval` n'a pas ce garde-fou |
 | `compile` | `torch.compile` du backbone dans `lo pretrain` : `auto` (défaut) s'il tourne sur GPU avec Triton et un compilateur C, `true` l'exige (erreur au démarrage sinon ; défaut de `dce`), `false` jamais. Au bruit numérique près, sans effet sur le résultat ; l'état réel est noté dans `results.json` (`compiled`) |
 

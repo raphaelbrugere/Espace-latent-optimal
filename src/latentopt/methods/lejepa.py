@@ -17,8 +17,7 @@ Valeurs par defaut : celles de l'exemple minimal de LeJEPA, utilisees par la bas
 pour le Trainer de Lightning, sans changer le calcul.
 """
 
-from collections.abc import Callable, Mapping, Sequence
-from types import MappingProxyType
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import lightning as L
@@ -27,9 +26,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 from torch import Tensor
 from torchvision.ops import MLP
-from torchvision.transforms import v2
 
-from latentopt.data.transforms import digest
 from latentopt.losses import SIGReg
 from latentopt.models.contract import Downstream
 from latentopt.models.heads import LinearHead
@@ -37,66 +34,6 @@ from latentopt.models.necks import EmbedNorm
 
 # nom de la normalisation du projecteur -> `norm_layer` de MLP (None : sans normalisation)
 PROJECTOR_NORMS = {"batchnorm": nn.BatchNorm1d, "layernorm": nn.LayerNorm, "none": None}
-# arguments de ColorJitter, dans l'ordre de sa signature (les tirages en dependent)
-JITTER = MappingProxyType({"brightness": 0.8, "contrast": 0.8, "saturation": 0.8, "hue": 0.2})
-
-
-class MultiViewTransform:
-    """(image PIL, label) -> ((V, 3, size, size), label) : V vues i.i.d. sous les
-    augmentations LeJEPA. Signature conjointe des transforms de `data/` : s'utilise avec
-    `data.datasets.base.Subset`. Le label ne sert qu'a la sonde en ligne.
-
-    Les defauts sont ceux de la baseline ; `configs/method/lejepa.yaml` (cle `augment`) les
-    repete et fait foi. L'ordre des transforms et des `RandomApply` est celui des tirages
-    aleatoires : le changer change les vues a graine egale.
-    """
-
-    def __init__(
-        self,
-        size: int = 128,
-        num_views: int = 4,
-        crop_scale: Sequence[float] = (0.08, 1.0),
-        jitter: Mapping[str, float] = JITTER,
-        jitter_p: float = 0.8,
-        grayscale_p: float = 0.2,
-        blur_kernel_size: int = 7,
-        blur_sigma: Sequence[float] = (0.1, 2.0),
-        blur_p: float = 0.5,
-        solarize_threshold: int = 128,
-        solarize_p: float = 0.2,
-        hflip_p: float = 0.5,
-    ) -> None:
-        self.num_views = num_views
-        # le repr des RandomApply ne donne pas `p` : les parametres entrent aussi dans l'empreinte
-        self.params = {
-            "size": size, "crop_scale": tuple(crop_scale), "jitter": dict(jitter),
-            "jitter_p": jitter_p, "grayscale_p": grayscale_p, "blur_kernel_size": blur_kernel_size,
-            "blur_sigma": tuple(blur_sigma), "blur_p": blur_p,
-            "solarize_threshold": solarize_threshold, "solarize_p": solarize_p,
-            "hflip_p": hflip_p,
-        }  # fmt: skip
-        self.augment = v2.Compose(
-            [
-                v2.RandomResizedCrop(size, scale=tuple(crop_scale)),
-                v2.RandomApply([v2.ColorJitter(**jitter)], p=jitter_p),
-                v2.RandomGrayscale(p=grayscale_p),
-                v2.RandomApply(
-                    [v2.GaussianBlur(kernel_size=blur_kernel_size, sigma=tuple(blur_sigma))],
-                    p=blur_p,
-                ),
-                v2.RandomApply([v2.RandomSolarize(threshold=solarize_threshold)], p=solarize_p),
-                v2.RandomHorizontalFlip(p=hflip_p),
-                v2.ToImage(),
-                v2.ToDtype(torch.float32, scale=True),  # [0, 1] : le backbone normalise
-            ]
-        )
-
-    def fingerprint(self) -> str:
-        """Empreinte des augmentations (etapes et parametres), comme `Pipeline.fingerprint`."""
-        return digest(f"{self.params} | {self.augment!r}")
-
-    def __call__(self, img: Any, label: int) -> tuple[Tensor, int]:
-        return torch.stack([self.augment(img) for _ in range(self.num_views)]), label
 
 
 class LeJEPA(nn.Module):
@@ -213,19 +150,32 @@ class LeJEPAModule(L.LightningModule):
     qu'a la sonde en ligne. Validation : batches (x (B, 3, H, W), y (B,)) ; precision de
     la sonde, ponderee par la taille des batches (= correct / total sur l'epoch).
 
+    `augment` (`env.augment_on_gpu`, voir methods/views.py) : appele sur les vues avant le
+    modele, une fois le batch sur le GPU ; les vues arrivent alors en uint8, seulement
+    recadrees et retournees par les workers.
+
     Le scheduler avance a chaque pas d'optimisation (interval="step"), warmup et cosinus
     etant definis en pas : le defaut de Lightning (une fois par epoch) etirerait le
     warmup d'un facteur egal au nombre de pas par epoch.
     """
 
-    def __init__(self, model: LeJEPA, make_optimizer: Callable, warmup_epochs: int = 1) -> None:
+    def __init__(
+        self,
+        model: LeJEPA,
+        make_optimizer: Callable,
+        warmup_epochs: int = 1,
+        augment: Callable[[Tensor], Tensor] | None = None,
+    ) -> None:
         super().__init__()
         self.model = model
         self.make_optimizer = make_optimizer
         self.warmup_epochs = warmup_epochs
+        self.augment = augment
 
     def training_step(self, batch: tuple[Tensor, Tensor], batch_idx: int) -> Tensor:
         views, labels = batch
+        if self.augment is not None:
+            views = self.augment(views)
         out = self.model(views, labels)
         self.log_dict({f"train/{k}": v.detach() for k, v in out.items()}, batch_size=len(views))
         return out["loss"]

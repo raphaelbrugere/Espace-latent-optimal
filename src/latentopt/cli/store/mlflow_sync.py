@@ -1,33 +1,27 @@
-"""Fusionne les bases MLflow des runs (une `mlflow.db` par dossier de run) dans la base
-d'equipe `data/mlflow.db`, pour comparer tous nos modeles dans une seule interface.
+"""Fusionne les bases MLflow des runs dans la base d'equipe `data/mlflow.db`, pour comparer
+tous les modeles dans une seule interface.
 
-    lo mlflow sync                                  # Hub + results/ -> data/mlflow.db
-    lo mlflow sync --no-hub                         # results/ locaux seulement (hors ligne)
-    lo mlflow sync --include-running               # aussi les runs non termines
+    lo mlflow sync                       # Hub + results/ -> data/mlflow.db
+    lo mlflow sync --no-hub              # results/ locaux seulement (hors ligne)
+    lo mlflow sync --include-running     # aussi les runs non termines
 
-Deux sources :
-- le Hub Hugging Face : chaque depot de l'organisation contient une `mlflow.db` par run
-  (backbone, entrainements, evaluations ; `lo hub push`). Seules les bases et les fichiers
-  legers sont telecharges, dans data/mlflow_hub/<depot>/, jamais les poids ;
-- son propre results/ (OUTPUT_ROOT, sinon <projet>/results) : ses runs pas encore publies.
-  Les runs des autres arrivent par le Hub, jamais en lisant leur home.
+Deux sources : le Hub (une `mlflow.db` par run dans chaque depot, telechargee dans
+data/mlflow_hub/ sans les poids) et results/ local pour les runs pas encore publies.
 
-Idempotent : un run est reconnu par son identifiant MLflow d'origine (tag `source_run_id`),
-le meme qu'il vienne du Hub ou d'un dossier local. Relancer n'importe que les nouveaux runs,
-et remplace une copie RUNNING dont la source s'est terminee depuis.
-Copie : parametres, metriques avec tout leur historique, tags, nom, dates, statut, et les
+Idempotent : un run est reconnu par son identifiant d'origine (tag `source_run_id`). Relancer
+n'importe que les nouveaux runs, et remplace une copie RUNNING dont la source s'est terminee.
+La copie contient parametres, metriques avec leur historique, tags, dates, statut, et les
 fichiers legers du dossier de run (config.yaml, git.txt, lineage.json, results.json, run.log).
 
-Les runs encore en cours (RUNNING) sont ignores par defaut : un job tue par Slurm (limite
-de temps) peut rester RUNNING ; `--include-running` les importe tels quels. Si la source
-se termine ensuite, le sync suivant met la copie RUNNING a la corbeille et reimporte le run
-complet (compteur `updated`).
+Les runs RUNNING sont ignores par defaut : un job tue par Slurm peut rester RUNNING.
+`--include-running` les importe tels quels ; le sync suivant remplace la copie une fois la
+source terminee (compteur `updated`).
 
-Commande manuelle, lancee par une seule personne a la fois : les jobs n'ecrivent jamais dans
-la base d'equipe, donc aucun conflit sur le disque reseau du DCE. Depots prives : `hf auth
-login` avant, sinon seuls les depots publics sont vus.
+Commande manuelle, lancee par une seule personne a la fois : les jobs n'ecrivent jamais dans la
+base d'equipe. Depots prives : `hf auth login` avant, sinon seuls les depots publics sont vus.
 
-Interface : MLFLOW_DISABLE_AGENT_HINT=1 uv run mlflow ui --backend-store-uri sqlite:///data/mlflow.db
+Interface :
+    MLFLOW_DISABLE_AGENT_HINT=1 uv run mlflow ui --backend-store-uri sqlite:///data/mlflow.db
 """
 
 import argparse
@@ -52,6 +46,7 @@ PARAMS_PER_BATCH, METRICS_PER_BATCH = 100, 1000  # limites de l'API MLflow
 
 
 def sqlite_uri(path: Path) -> str:
+    """URI SQLAlchemy d'une base SQLite, chemin absolu."""
     return "sqlite:///" + path.resolve().as_posix()
 
 
@@ -81,8 +76,9 @@ def imported(client: mlflow.MlflowClient) -> dict[str, tuple[str, str | None]]:
     done, token = {}, None
     exps = [e.experiment_id for e in client.search_experiments(view_type=ViewType.ALL)]
     while exps:
-        page = client.search_runs(exps, run_view_type=ViewType.ALL, max_results=1000,
-                                  page_token=token)  # fmt: skip
+        page = client.search_runs(
+            exps, run_view_type=ViewType.ALL, max_results=1000, page_token=token
+        )
         for r in page:
             source = r.data.tags.get("source_run_id")
             if source is None:
@@ -116,6 +112,8 @@ def copy_run(
     """Recopie un run de `src` dans `dst` ; renvoie le nouvel identifiant. Les fichiers
     legers sont lus a cote de la base (dossier de run, ou sa copie telechargee du Hub)."""
     info, data = run.info, run.data
+
+    # Run cree dans la base centrale, avec ses tags et l'identifiant d'origine
     tags = {k: v for k, v in data.tags.items() if k != "mlflow.runName"}
     tags |= {"source_db": db.as_posix(), "source_run_id": info.run_id}
     new = dst.create_run(
@@ -126,6 +124,7 @@ def copy_run(
     )
     rid = new.info.run_id
 
+    # Parametres, puis historique complet des metriques, par lots (limites de l'API)
     params = [Param(k, v) for k, v in data.params.items()]
     for i in range(0, len(params), PARAMS_PER_BATCH):
         dst.log_batch(rid, params=params[i : i + PARAMS_PER_BATCH])
@@ -137,6 +136,7 @@ def copy_run(
     for i in range(0, len(metrics), METRICS_PER_BATCH):
         dst.log_batch(rid, metrics=metrics[i : i + METRICS_PER_BATCH])
 
+    # Fichiers legers du dossier de run, puis fermeture avec le statut d'origine
     for name in MLFLOW_ARTIFACTS:
         if (db.parent / name).exists():
             dst.log_artifact(rid, str(db.parent / name))
@@ -149,26 +149,37 @@ def sync(dirs: list[Path], central: Path, include_running: bool = False) -> dict
     (imported, updated, present, running). Un run present dans plusieurs bases n'est importe
     qu'une fois. updated : copie centrale RUNNING dont la source est terminee, mise a la
     corbeille MLflow et remplacee par une copie complete."""
+    # Base centrale et runs deja presents, avant toute copie
     central.parent.mkdir(parents=True, exist_ok=True)
     artifacts = central.with_name(central.stem + "_artifacts")
     counts = {"imported": 0, "updated": 0, "present": 0, "running": 0}
     dst = mlflow.MlflowClient(sqlite_uri(central))
     done = imported(dst)
+
+    # Parcours des bases sources, experience par experience, run par run
     for db in source_dbs(dirs, central):
         src = mlflow.MlflowClient(sqlite_uri(db))
         for exp in src.search_experiments(view_type=ViewType.ALL):
             for run in src.search_runs([exp.experiment_id], run_view_type=ViewType.ALL):
                 copy, status = done.get(run.info.run_id, (None, None))
+
+                # Copie RUNNING dont la source est maintenant terminee : remplacee par une complete
                 if copy and status == "RUNNING" and run.info.status in TERMINATED:
-                    dst.delete_run(copy)  # copie figee en cours de run : remplacee
+                    dst.delete_run(copy)
                     new = copy_run(src, dst, run, exp.name, db, artifacts)
                     done[run.info.run_id] = (new, run.info.status)
                     counts["updated"] += 1
+
+                # Deja importe : rien a faire
                 elif copy:
                     counts["present"] += 1
+
+                # Encore en cours et non demande : on le signale et on le saute
                 elif run.info.status not in TERMINATED and not include_running:
                     counts["running"] += 1
                     print(f"en cours, ignore : {exp.name} - {run.info.run_name} ({db})")
+
+                # Nouveau run : copie complete
                 else:
                     new = copy_run(src, dst, run, exp.name, db, artifacts)
                     done[run.info.run_id] = (new, run.info.status)
@@ -177,25 +188,34 @@ def sync(dirs: list[Path], central: Path, include_running: bool = False) -> dict
 
 
 def main(argv: list[str] | None = None) -> None:
+    """Point d'entree `lo mlflow sync` : telecharge le Hub (sauf --no-hub), puis fusionne."""
+    # Arguments ; la base d'equipe par defaut est dans DATA_ROOT
     p = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     p.add_argument("--no-hub", action="store_true", help="ne lit pas les depots du Hub")
-    p.add_argument("--db", type=Path, default=None,
-                   help="base d'equipe (defaut : <DATA_ROOT>/mlflow.db)")  # fmt: skip
+    p.add_argument(
+        "--db", type=Path, default=None, help="base d'equipe (defaut : <DATA_ROOT>/mlflow.db)"
+    )
     p.add_argument("--include-running", action="store_true")
     args = p.parse_args(argv)
     args.db = args.db or data_root() / MLFLOW_DB
+
+    # Sources : results/ local, et le cache du Hub s'il n'est pas desactive
     dirs = [hub.results_root()]
     if not args.no_hub:
         cache = data_root() / "mlflow_hub"
         repos = fetch_hub(cache)
         print(f"Hub : {len(repos)} depots de {hub.ORG} -> {cache}")
         dirs.append(cache)
+
+    # Fusion, puis bilan
     counts = sync(dirs, args.db, args.include_running)
-    print(f"{counts['imported']} importes, {counts['present']} deja presents, "
-          f"{counts['running']} en cours ignores, {counts['updated']} mis a jour "
-          f"-> {args.db}")  # fmt: skip
+    print(
+        f"{counts['imported']} importes, {counts['present']} deja presents, "
+        f"{counts['running']} en cours ignores, {counts['updated']} mis a jour "
+        f"-> {args.db}"
+    )
 
 
 if __name__ == "__main__":

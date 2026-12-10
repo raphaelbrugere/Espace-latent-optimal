@@ -1,10 +1,5 @@
-"""Brique commune des datasets : sources (`Source`), classes meres (`DatasetSpec`,
-`DownloadableDataset`), `Subset` (source + indices + transform) et `require`.
-
-Trois niveaux : un `DatasetSpec` (sans etat, une instance `DATASET` par module, listee dans
-`registry.py`) fabrique des `Source` (donnees brutes), que `Subset` filtre par split et
-transforme pour le DataLoader. Le transform recoit image et cible ensemble pour les garder
-alignees (flip, crop).
+"""Brique commune des datasets : `Source`, `DatasetSpec`, `DownloadableDataset`, `Subset`.
+Le transform d'un `Subset` recoit image et cible ensemble, pour les garder alignees.
 """
 
 import importlib
@@ -22,10 +17,8 @@ T = TypeVar("T", covariant=True)
 
 
 class Source(Protocol[T]):
-    """Donnees brutes : `source[i]` -> (image PIL RGB, cible brute), et l'identifiant stable
-    de chaque element, cle des splits figes (splits.py). Les sources en heritent
-    explicitement (`ClsSource`...) pour annoncer le format de leur cible et recevoir
-    `__repr__`."""
+    """Donnees brutes : `source[i]` -> (image PIL RGB, cible), `ids()` : identifiant stable de
+    chaque element, cle des splits figes (data/splits.py)."""
 
     def __len__(self) -> int: ...
 
@@ -46,10 +39,8 @@ DetSource = Source[dict[str, Any]]  # {"box": BoundingBoxes (1, 4) xyxy en pixel
 
 
 class DatasetSpec(ABC):
-    """Un dataset : son nom, son nom court, son pool de pre-entrainement et ses taches.
-
-    Une sous-classe incomplete (methode abstraite ou attribut manquant) ne peut pas etre
-    instanciee : l'oubli se voit des l'import de son module."""
+    """Dataset : son nom, ses taches et son pool de pre-entrainement. Si une sous-classe oublie
+    un attribut ou une methode abstraite, son `DATASET = ...` echoue a l'import du module."""
 
     NAME: ClassVar[str]  # nom dans `lo data prepare` et dans les configs
     # CRITIQUE : nom court dans les noms de runs et de depots Hub. NE JAMAIS LE MODIFIER : il

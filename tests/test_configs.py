@@ -148,6 +148,7 @@ ENV_KEYS = {
     "name", "data_root", "results_root", "mlflow", "num_workers", "device", "progress_bar",
     "grad_checkpointing", "compile",  # resultat identique au bruit numerique pres (docs/CONFIGS.md)
     "allow_dirty",  # garde-fou de lancement : ne change pas le resultat
+    "augment_on_gpu",  # meme distribution de vues (tests/methods), pas les memes tirages
 }  # fmt: skip
 
 

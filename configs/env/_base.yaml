@@ -10,5 +10,9 @@ env:
   # resultat). auto : actif sur un GPU de moins de 20 Go (seuil : slurm/README.md).
   #   true : RTX 3080 (10 Go), 2080 Ti (11 Go), 5080 (16 Go) ; false : RTX 3090 (24 Go), CPU
   grad_checkpointing: false
+  # lo pretrain : couleur, niveaux de gris, flou et solarisation des vues calcules sur le GPU,
+  # par lot, et non plus dans les workers. Meme distribution de vues, pas les memes tirages.
+  # Utile quand le CPU freine (petits backbones, ex. MobileNetV2) : slurm/README.md
+  augment_on_gpu: false
   allow_dirty: false # true : autorise un run sur le DCE avec un arbre git non commite (garde-fou de CONTRIBUTING.md)
   compile: auto # torch.compile du backbone (lo pretrain) ; auto : si GPU et Triton ; true : exige
