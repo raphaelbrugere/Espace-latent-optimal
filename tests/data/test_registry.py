@@ -75,8 +75,11 @@ def test_sources_declare_their_target_format(dataset):
     """Chaque source herite de ClsSource / SegSource / DetSource : le format de sa cible."""
     module = importlib.import_module(type(dataset).__module__)
     classes = [c for c in vars(module).values() if isinstance(c, type)]
-    sources = [c for c in classes if c.__module__ == module.__name__ and c.__name__.endswith(
-        ("Source", "Pool"))]  # fmt: skip
+    sources = [
+        c
+        for c in classes
+        if c.__module__ == module.__name__ and c.__name__.endswith(("Source", "Pool"))
+    ]
     assert sources and all(Source in c.__mro__ for c in sources)
 
 

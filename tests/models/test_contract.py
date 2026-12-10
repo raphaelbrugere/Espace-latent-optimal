@@ -125,10 +125,12 @@ def test_check_backbone_enforces_param_budget(pyramid, monkeypatch):
 def saved(pyramid, tmp_path, recipe_head):
     """Neck et tete d'un meme entrainement, sauvegardes separement."""
     model = recipe_head("fpn", pyramid, 3, channels=8)
-    neck_sha = contract.save_neck(model.neck, tmp_path / "neck.pt", pyramid, seed=3,
-                                  config={"x": 1})  # fmt: skip
-    sha = contract.save_head(model.head, tmp_path / "head.pt", pyramid, model.neck, seed=3,
-                             task="toy")  # fmt: skip
+    neck_sha = contract.save_neck(
+        model.neck, tmp_path / "neck.pt", pyramid, seed=3, config={"x": 1}
+    )
+    sha = contract.save_head(
+        model.head, tmp_path / "head.pt", pyramid, model.neck, seed=3, task="toy"
+    )
     return model, neck_sha, sha
 
 

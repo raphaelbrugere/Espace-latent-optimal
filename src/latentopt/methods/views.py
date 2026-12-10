@@ -21,13 +21,13 @@ import torch.nn.functional as F
 from torch import Tensor
 from torchvision.transforms import v2
 
-# fonctions internes de torchvision, celles de F.adjust_hue : un test verifie qu'on retrouve
+# Fonctions internes de torchvision, celles de F.adjust_hue : un test verifie qu'on retrouve
 # le resultat de F.adjust_hue
 from torchvision.transforms.v2.functional._color import _hsv_to_rgb, _rgb_to_hsv
 
 from latentopt.data.transforms import digest
 
-# arguments de ColorJitter, dans l'ordre de sa signature (les tirages en dependent)
+# Arguments de ColorJitter, dans l'ordre de sa signature (les tirages en dependent)
 JITTER = MappingProxyType({"brightness": 0.8, "contrast": 0.8, "saturation": 0.8, "hue": 0.2})
 
 
@@ -61,7 +61,8 @@ class MultiViewTransform:
         on_gpu: bool = False,
     ) -> None:
         self.num_views = num_views
-        # le repr des RandomApply ne donne pas `p` : les parametres entrent aussi dans l'empreinte
+
+        # Le repr des RandomApply ne donne pas `p` : les parametres entrent aussi dans l'empreinte
         self.params = {
             "size": size,
             "crop_scale": tuple(crop_scale),
@@ -75,6 +76,7 @@ class MultiViewTransform:
             "solarize_p": solarize_p,
             "hflip_p": hflip_p,
         }
+
         if on_gpu:
             # Le flip passe avant les etapes du GPU, qu'il ne change pas (operations pixel par
             # pixel, moyenne sur toute l'image, noyau de flou symetrique) : meme distribution.
@@ -149,7 +151,7 @@ class GpuAugment:
         solarize_p: float,
     ) -> None:
 
-        # plages des facteurs, calculees et validees par torchvision (None : etape absente)
+        # Plages des facteurs, calculees et validees par torchvision (None : etape absente)
         ranges = v2.ColorJitter(**jitter)
         self.jitter_steps = [
             (adjust_brightness, ranges.brightness),
@@ -177,7 +179,7 @@ class GpuAugment:
         x = views.reshape(-1, *shape[-3:]).float().div(255)  # (B, 3, H, W), comme ToDtype
         n, device = len(x), x.device
 
-        # en float32 meme sous bf16-mixed : l'autocast arrondirait le flou (conv2d)
+        # En float32 meme sous bf16-mixed : l'autocast arrondirait le flou (conv2d)
         with torch.autocast(device.type, enabled=False):
             x = self.color_jitter(x)
             x = apply_where(x, draw(n, self.grayscale_p, device), grayscale_rgb)
@@ -187,7 +189,7 @@ class GpuAugment:
             solarized = draw(n, self.solarize_p, device)
             x = apply_where(x, solarized, solarize, self.solarize_threshold)
 
-        # les arrondis float32 (teinte, flou) peuvent sortir de [0, 1] d'un cheveu
+        # Les arrondis float32 (teinte, flou) peuvent sortir de [0, 1] d'un cheveu
         return x.clamp_(0, 1).reshape(shape)
 
     def color_jitter(self, x: Tensor) -> Tensor:
@@ -258,6 +260,7 @@ def grayscale_rgb(x: Tensor) -> Tensor:
 
 
 def adjust_brightness(x: Tensor, factor: Tensor) -> Tensor:
+    """Multiplie la luminosite de chaque vue par son facteur."""
     return (x * per_view(factor)).clamp(0, 1)
 
 
@@ -282,12 +285,14 @@ def adjust_hue(x: Tensor, shift: Tensor) -> Tensor:
 def gaussian_blur(x: Tensor, kernel_size: int, sigma: Tensor) -> Tensor:
     """Flou gaussien carre, un sigma par vue : bords en miroir, comme torchvision."""
     n, c, height, width = x.shape
-    # noyau 1D de torchvision (`_get_gaussian_kernel1d`), un par vue : (n, k)
+
+    # Noyau 1D de torchvision (`_get_gaussian_kernel1d`), un par vue : (n, k)
     lim = (kernel_size - 1) / (2.0 * math.sqrt(2.0))
     t = torch.linspace(-lim, lim, steps=kernel_size, device=x.device)
     kernel1d = torch.softmax(-(t / sigma.view(-1, 1)).pow(2), dim=1)
     kernel2d = kernel1d.unsqueeze(-1) * kernel1d.unsqueeze(-2)  # (n, k, k)
-    # une seule convolution groupee : un groupe par canal de chaque vue, chacun son noyau
+
+    # Une seule convolution groupee : un groupe par canal de chaque vue, chacun son noyau
     weight = kernel2d.repeat_interleave(c, dim=0).unsqueeze(1)  # (n * c, 1, k, k)
     pad = kernel_size // 2
     padded = F.pad(x.reshape(1, n * c, height, width), [pad, pad, pad, pad], mode="reflect")

@@ -32,7 +32,7 @@ from latentopt.models.contract import Downstream
 from latentopt.models.heads import LinearHead
 from latentopt.models.necks import EmbedNorm
 
-# nom de la normalisation du projecteur -> `norm_layer` de MLP (None : sans normalisation)
+# Nom de la normalisation du projecteur -> `norm_layer` de MLP (None : sans normalisation)
 PROJECTOR_NORMS = {"batchnorm": nn.BatchNorm1d, "layernorm": nn.LayerNorm, "none": None}
 
 
@@ -126,7 +126,7 @@ def build_optimizer(
         groups.append(
             {"params": model.probe.parameters(), "lr": probe_lr, "weight_decay": probe_weight_decay}
         )
-    # fused : toute la mise a jour en un seul noyau (meme formule, moins de passes en memoire)
+    # Fused : toute la mise a jour en un seul noyau (meme formule, moins de passes en memoire)
     opt = torch.optim.AdamW(groups, betas=tuple(betas), fused=True)
     sched = torch.optim.lr_scheduler.SequentialLR(
         opt,

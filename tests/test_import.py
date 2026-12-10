@@ -1,2 +1,5 @@
+import importlib
+
+
 def test_import():
-    import latentopt  # noqa: F401
+    importlib.import_module("latentopt")  # l'import seul doit reussir

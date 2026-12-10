@@ -44,7 +44,7 @@ class SoftArgmaxDecoder(nn.Module):
         center_x = (cols.flatten() + dx) / W
         center_y = (rows.flatten() + dy) / H
 
-        # esperance sous l'attention
+        # Esperance sous l'attention
         cx, cy, w, h = ((v * weights).sum(dim=1) for v in (center_x, center_y, width, height))
         box = torch.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], dim=1).clamp(0, 1)
 

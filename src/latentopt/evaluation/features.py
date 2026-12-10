@@ -93,11 +93,13 @@ def cache_path(
     precision: str,
     keys: list[str],
 ) -> Path:
+    """Chemin du fichier de cache d'une version de split."""
     head = f"{split}_{variant}" if variant else split
     return base / task / f"{head}__{fingerprint}__{precision}__{'+'.join(keys)}.pt"
 
 
 def _images_and_targets(batch: list[tuple[Tensor, Any]]) -> tuple[Tensor, list[Any]]:
+    """Empile les images et garde les cibles en liste."""
     return torch.stack([x for x, _ in batch]), [y for _, y in batch]
 
 
@@ -188,6 +190,7 @@ class FeatureStore:
     def dataset(
         self, task: Task, split: str, pipeline: Pipeline, keys: list[str]
     ) -> "CachedFeatures":
+        """Dataset de features pour un split et un pipeline."""
         return CachedFeatures(self.entries(task, split, pipeline, keys))
 
     def entries(
@@ -203,8 +206,8 @@ class FeatureStore:
     def _load_or_extract(
         self, task: Task, split: str, variant: str, pipeline: Pipeline, keys: list[str]
     ) -> dict[str, Any]:
-
         # Chemin du fichier : il contient l'empreinte du pipeline et la precision
+        """Entree de cache d'une version : relue si elle existe, sinon calculee."""
         fp = pipeline.fingerprint()
         path = cache_path(self.dir, task.name, split, variant, fp, self.precision, keys)
 
@@ -248,6 +251,7 @@ def collate(native_targets: bool) -> Callable[[list], tuple[dict[str, Tensor], A
     """Features empilees ; cibles empilees, ou laissees en liste (masques a resolution native)."""
 
     def fn(batch: list) -> tuple[dict[str, Tensor], Any]:
+        """Empile les features ; les cibles sont empilees ou gardees en liste."""
         feats = default_collate([f for f, _ in batch])
         targets = [t for _, t in batch]
         return feats, (targets if native_targets else default_collate(targets))

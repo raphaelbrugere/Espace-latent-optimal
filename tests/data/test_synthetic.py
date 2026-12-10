@@ -29,7 +29,7 @@ def test_sources_are_deterministic_per_index_and_seed(make):
     img_a, img_b, img_o = a[5][0], b[5][0], other[5][0]
     assert np.array_equal(pixels(img_a), pixels(img_b))
     assert not np.array_equal(pixels(img_a), pixels(img_o))
-    # l'acces est sans etat : relire un indice redonne la meme image
+    # L'acces est sans etat : relire un indice redonne la meme image
     assert np.array_equal(pixels(a[5][0]), pixels(img_a))
 
 
@@ -65,7 +65,9 @@ def test_heads_box_is_valid_and_in_pixels():
 
 @pytest.mark.parametrize("split", ["train", "val", "test"])
 def test_builders_lengths(split):
-    identity = lambda img, y: (img, y)  # noqa: E731
+    def identity(img, y):
+        return img, y
+
     n = synthetic.SIZES[split]
     for build in synthetic.DATASET.tasks().values():
         assert len(build(split, identity)) == n

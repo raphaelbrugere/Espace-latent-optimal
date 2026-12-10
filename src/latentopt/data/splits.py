@@ -68,7 +68,7 @@ def _save(name: str, splits: dict[str, list[int]], ids: Sequence[str], **meta: A
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = {"dataset": name, **meta, "splits": named}
     tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
-    # newline : LF meme sous Windows, comme les JSON commites (.gitattributes) ; reecrire un
+    # Newline : LF meme sous Windows, comme les JSON commites (.gitattributes) ; reecrire un
     # split inchange redonne alors le fichier de git octet pour octet
     tmp.write_text(json.dumps(payload, indent=1) + "\n", encoding="utf-8", newline="\n")
     os.replace(tmp, path)  # atomique : un job concurrent ne lit jamais un JSON a moitie ecrit

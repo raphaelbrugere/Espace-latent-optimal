@@ -43,6 +43,7 @@ class PetsSegSource(SegSource):
         )
 
     def ids(self) -> list[str]:
+        """Noms des images (sans extension), dans l'ordre du split officiel."""
         return [path.stem for path in self.ds._images]  # attribut prive de torchvision
 
     def __len__(self) -> int:
@@ -50,7 +51,7 @@ class PetsSegSource(SegSource):
 
     def __getitem__(self, i: int) -> tuple[Image.Image, tv_tensors.Mask]:
         img, trimap = self.ds[i]
-        # trimap {1, 2, 3} -> {0, 1, 2}
+        # Trimap {1, 2, 3} -> {0, 1, 2}
         mask = tv_tensors.Mask(torch.from_numpy((np.asarray(trimap) - 1).astype(np.uint8)))
         return img.convert("RGB"), mask
 
@@ -87,9 +88,11 @@ class PetsDetSource(DetSource):
         ]
 
     def ids(self) -> list[str]:
+        """Noms des images qui ont une boite."""
         return [name for name, _, _ in self.items]
 
     def labels(self) -> list[int]:
+        """Especes (0 chat, 1 chien) des images qui ont une boite."""
         return [label for _, label, _ in self.items]
 
     def __len__(self) -> int:
@@ -118,6 +121,7 @@ class PetsPool(ClsSource):
         self.items = [(n, s) for n, s in trainval_rows(base) if n not in excluded]
 
     def ids(self) -> list[str]:
+        """Noms des images du pool, hors test de la detection."""
         return [name for name, _ in self.items]
 
     def __len__(self) -> int:
@@ -144,6 +148,7 @@ class OxfordPets(DownloadableDataset):
         return True
 
     def download(self, root: Path | None = None, force: bool = False) -> None:
+        """Telecharge images et annotations ; `force` supprime d'abord le dossier."""
         root = root or datasets_root()
         if force:
             reset(root / FOLDER)
@@ -154,10 +159,11 @@ class OxfordPets(DownloadableDataset):
         """Fige la segmentation (holdout de trainval + test officiel), sauf si deja fait."""
 
         def compute() -> splits.Computed:
+            """Holdout 95/5 de trainval, puis le test officiel."""
             trainval, test = PetsSegSource("trainval", root), PetsSegSource("test", root)
             n = len(trainval)
             parts = splits.holdout(n)
-            # ids du test a la suite de ceux de trainval
+            # Ids du test a la suite de ceux de trainval
             parts["test"] = list(range(n, n + len(test)))
             meta = {"pool": "trainval", "test": "test officiel", "seed": 0, "frac": 0.05}
             return splits.Computed(indices=parts, ids=trainval.ids() + test.ids(), meta=meta)
@@ -168,6 +174,7 @@ class OxfordPets(DownloadableDataset):
         """Fige la detection (stratifie 80/10/10 par espece), sauf si deja fait."""
 
         def compute() -> splits.Computed:
+            """Stratifie 80/10/10 par espece sur les images qui ont une boite."""
             source = PetsDetSource(root)
             meta = {"pool": "trainval+xmls", "seed": 0, "fracs": splits.STRATIFIED_FRACS}
             indices = splits.stratified(source.labels())
@@ -186,11 +193,13 @@ class OxfordPets(DownloadableDataset):
         return Subset(source, splits.indices(SEG_NAME, split, source.ids()), transform)
 
     def build_det(self, split: str, transform: Callable, root: Path | None = None) -> Subset:
+        """Subset de detection du split demande."""
         self.freeze_det_splits(root)  # cree le JSON s'il manque, sinon ne fait rien
         source = PetsDetSource(root)
         return Subset(source, splits.indices(DET_NAME, split, source.ids()), transform)
 
     def tasks(self) -> dict[str, Callable]:
+        """Constructeurs des taches de segmentation et de detection."""
         return {"seg": self.build_seg, "det": self.build_det}
 
     def pretraining_images(self, root: Path | None = None) -> PetsPool:

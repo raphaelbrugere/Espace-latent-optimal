@@ -23,7 +23,7 @@ def roots(tmp_path, monkeypatch):
     monkeypatch.delenv("MODELS_ROOT", raising=False)
     monkeypatch.setenv("OUTPUT_ROOT", str(results))
     monkeypatch.setattr(clear, "tracked", set)
-    # sinon les cibles mlflow et cache visent la vraie racine du depot
+    # Sinon les cibles mlflow et cache visent la vraie racine du depot
     monkeypatch.setattr(clear, "PROJECT_ROOT", tmp_path / "project")
     (tmp_path / "project").mkdir()
     return data, results

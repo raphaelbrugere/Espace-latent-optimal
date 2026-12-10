@@ -25,6 +25,7 @@ class ImagenetteSource(ClsSource):
 
     def ids(self) -> list[str]:
         # Attributs prives de torchvision : seul moyen d'obtenir les chemins sans relire le disque.
+        """Chemins relatifs des images dans le dossier officiel."""
         base = Path(self.ds._image_root)
         return [Path(path).relative_to(base).as_posix() for path, _ in self.ds._samples]
 
@@ -44,9 +45,11 @@ class Imagenette(DownloadableDataset):
     ABBREV = f"imnt{SIZE.removesuffix('px')}"
 
     def present(self, root: Path | None = None) -> bool:
+        """Vrai si le dossier officiel existe dans `root`."""
         return ((root or datasets_root()) / FOLDER).exists()
 
     def download(self, root: Path | None = None, force: bool = False) -> None:
+        """Telecharge l'archive ; `force` supprime d'abord l'ancien telechargement."""
         root = root or datasets_root()
         if force:
             reset(root / FOLDER, root / f"{FOLDER}.tgz")  # l'archive aussi, sinon reutilisee
@@ -57,6 +60,7 @@ class Imagenette(DownloadableDataset):
         """Fige train / val (holdout 95/5 du train) et test (val officiel), sauf si deja fait."""
 
         def compute() -> splits.Computed:
+            """Holdout 95/5 du train officiel, puis le val officiel comme test."""
             train, test = ImagenetteSource("train", root), ImagenetteSource("val", root)
             n = len(train)
             parts = splits.holdout(n)
@@ -67,6 +71,7 @@ class Imagenette(DownloadableDataset):
         return [splits.freeze(self.NAME, compute, force)]
 
     def tasks(self) -> dict[str, Callable]:
+        """Constructeur de la tache de classification."""
         return {"cls": self.build}
 
     def build(self, split: str, transform: Callable, root: Path | None = None) -> Subset:
@@ -76,6 +81,7 @@ class Imagenette(DownloadableDataset):
         return Subset(source, splits.indices(self.NAME, split, source.ids()), transform)
 
     def pretraining_images(self, root: Path | None = None) -> ImagenetteSource:
+        """Pool de pre-entrainement : le train officiel."""
         return ImagenetteSource("train", root)
 
 

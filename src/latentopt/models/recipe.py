@@ -23,6 +23,7 @@ GROUPS = ("neck", "head")
 
 
 def path_of(group: str, name: str) -> Path:
+    """Chemin du fichier de config `<group>/<name>.yaml`."""
     return CONFIGS / group / f"{name}.yaml"
 
 

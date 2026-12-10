@@ -98,7 +98,7 @@ def test_smoke_train_composes():
 
 @pytest.mark.parametrize(("name", "exp"), [("pretrain", "smoke"), ("train", "smoke_train")])
 def test_smoke_configs_skip_the_dirty_tree_guard(name, exp):
-    # seule exemption du garde-fou git sur le DCE (run.check_launch)
+    # Seule exemption du garde-fou git sur le DCE (run.check_launch)
     assert load(name, [f"experiment={exp}", "env=dce"]).env.allow_dirty is True
 
 
@@ -145,11 +145,18 @@ def test_eval_composes():
 
 
 ENV_KEYS = {
-    "name", "data_root", "results_root", "mlflow", "num_workers", "device", "progress_bar",
-    "grad_checkpointing", "compile",  # resultat identique au bruit numerique pres (docs/CONFIGS.md)
+    "name",
+    "data_root",
+    "results_root",
+    "mlflow",
+    "num_workers",
+    "device",
+    "progress_bar",
+    "grad_checkpointing",
+    "compile",  # resultat identique au bruit numerique pres (docs/CONFIGS.md)
     "allow_dirty",  # garde-fou de lancement : ne change pas le resultat
     "augment_on_gpu",  # meme distribution de vues (tests/methods), pas les memes tirages
-}  # fmt: skip
+}
 
 
 @pytest.mark.parametrize("path", sorted((CONFIGS / "env").glob("*.yaml")), ids=lambda p: p.stem)
@@ -180,9 +187,10 @@ RECIPE_GROUPS = ("backbone", "method", "data", "neck", "head", "experiment")
 
 
 @pytest.mark.parametrize(
-    "path", sorted(p for g in RECIPE_GROUPS for p in (CONFIGS / g).glob("*.yaml")),
+    "path",
+    sorted(p for g in RECIPE_GROUPS for p in (CONFIGS / g).glob("*.yaml")),
     ids=lambda p: f"{p.parent.name}/{p.stem}",
-)  # fmt: skip
+)
 def test_recipe_does_not_read_env(path: Path):
     """Une config ne depend pas de la machine : aucune interpolation vers env.*"""
     assert not re.search(r"\$\{[^}]*\benv\.", path.read_text(encoding="utf-8"))
@@ -231,24 +239,40 @@ NONE_BB = f"none-vit_s8-none-{DATE}/downstream"
 @pytest.mark.parametrize(
     "overrides, num, expected",
     [
-        # neck et tete de la baseline de la tache
+        # Neck et tete de la baseline de la tache
         (["task=pets_seg"], None, f"{NONE_BB}/pets_seg-fpn-conv_seg-{DATE}"),
-        # neck et tete choisis : une inversion des arguments 7 et 8 changerait le nom
-        (["task=pets_seg", "neck=embed_norm", "head=linear"], None,
-         f"{NONE_BB}/pets_seg-embed_norm-linear-{DATE}"),
-        # neck repris : son nom vient du dossier neck_from
-        (["task=pets_det", "head=soft_argmax", f"neck_from=pets_seg-fpn-conv_seg-{DATE}"], None,
-         f"{NONE_BB}/pets_det-fpn-soft_argmax-{DATE}"),
-        # backbone externe : donnees et methode dans le nom, ou backbone_run impose
-        (["backbone=vit_s8_dino", "backbone_data=imagenet1k", "backbone_method=dino",
-          "task=pets_seg"], None,
-         f"imagenet1k-vit_s8_dino-dino-{DATE}/downstream/pets_seg-fpn-conv_seg-{DATE}"),
-        (["backbone=vit_s8_dino", f"backbone_run={BB}", "task=pets_seg"], None,
-         f"{BB}/downstream/pets_seg-fpn-conv_seg-{DATE}"),
-        # job 2 d'un balayage : suffixe sur la date du dossier d'entrainement
+        # Neck et tete choisis : une inversion des arguments 7 et 8 changerait le nom
+        (
+            ["task=pets_seg", "neck=embed_norm", "head=linear"],
+            None,
+            f"{NONE_BB}/pets_seg-embed_norm-linear-{DATE}",
+        ),
+        # Neck repris : son nom vient du dossier neck_from
+        (
+            ["task=pets_det", "head=soft_argmax", f"neck_from=pets_seg-fpn-conv_seg-{DATE}"],
+            None,
+            f"{NONE_BB}/pets_det-fpn-soft_argmax-{DATE}",
+        ),
+        # Backbone externe : donnees et methode dans le nom, ou backbone_run impose
+        (
+            [
+                "backbone=vit_s8_dino",
+                "backbone_data=imagenet1k",
+                "backbone_method=dino",
+                "task=pets_seg",
+            ],
+            None,
+            f"imagenet1k-vit_s8_dino-dino-{DATE}/downstream/pets_seg-fpn-conv_seg-{DATE}",
+        ),
+        (
+            ["backbone=vit_s8_dino", f"backbone_run={BB}", "task=pets_seg"],
+            None,
+            f"{BB}/downstream/pets_seg-fpn-conv_seg-{DATE}",
+        ),
+        # Job 2 d'un balayage : suffixe sur la date du dossier d'entrainement
         (["task=pets_det"], 2, f"{NONE_BB}/pets_det-conv_trunk-soft_argmax-{DATE}_2"),
     ],
-)  # fmt: skip
+)
 def test_train_dir_from_config(fixed_stamp, overrides, num, expected):
     defaults = [] if any(o.startswith("backbone=") for o in overrides) else ["backbone=vit_s8"]
     assert sweep_subdir("train", [*defaults, *overrides], num) == expected

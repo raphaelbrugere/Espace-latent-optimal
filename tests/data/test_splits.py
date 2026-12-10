@@ -78,10 +78,10 @@ def test_freeze_load_indices_roundtrip(splits_dir):
 
     payload = splits.load("toy")
     assert payload["dataset"] == "toy" and payload["seed"] == 0 and payload["frac"] == 0.25
-    # stocke par identifiant, trie
+    # Stocke par identifiant, trie
     assert payload["splits"]["val"] == sorted(ids[i] for i in s["val"])
 
-    # robuste a un changement d'ordre de listage de la source
+    # Robuste a un changement d'ordre de listage de la source
     shuffled = list(reversed(ids))
     for split in ("train", "val"):
         got = [shuffled[i] for i in splits.indices("toy", split, shuffled)]
@@ -108,10 +108,10 @@ def test_freeze_keeps_an_existing_file_unless_forced(splits_dir):
 
     path = splits.freeze("toy", compute(0))
     first = path.read_text(encoding="utf-8")
-    # existant : rien n'est recalcule ni reecrit, meme si le calcul donnerait autre chose
+    # Existant : rien n'est recalcule ni reecrit, meme si le calcul donnerait autre chose
     assert splits.freeze("toy", compute(1)) == path
     assert path.read_text(encoding="utf-8") == first and calls == [0]
-    # force : reecrit
+    # Force : reecrit
     splits.freeze("toy", compute(1), force=True)
     assert path.read_text(encoding="utf-8") != first and calls == [0, 1]
 

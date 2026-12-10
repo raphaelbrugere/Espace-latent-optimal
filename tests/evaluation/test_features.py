@@ -168,7 +168,9 @@ def test_collate_stacks_features_and_optionally_targets():
     batch = [({"embed": torch.zeros(4)}, 1), ({"embed": torch.ones(4)}, 0)]
     feats, y = Fe.collate(native_targets=False)(batch)
     assert feats["embed"].shape == (2, 4) and torch.equal(y, torch.tensor([1, 0]))
-    masks = [({"embed": torch.zeros(4)}, torch.zeros(3, 5)), ({"embed": torch.ones(4)},
-             torch.zeros(6, 2))]  # fmt: skip
+    masks = [
+        ({"embed": torch.zeros(4)}, torch.zeros(3, 5)),
+        ({"embed": torch.ones(4)}, torch.zeros(6, 2)),
+    ]
     _, ys = Fe.collate(native_targets=True)(masks)
     assert isinstance(ys, list) and [m.shape for m in ys] == [(3, 5), (6, 2)]

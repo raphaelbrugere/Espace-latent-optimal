@@ -27,10 +27,12 @@ REVISION = "35030b73013bb9fcbf66a5b542b96a7e2fd9ec9e"
 
 
 def local_path() -> Path:
+    """Chemin local des poids DINO."""
     return models_root() / NAME / FILE
 
 
 def download() -> Path:
+    """Telecharge les poids DINO depuis Hugging Face."""
     from huggingface_hub import hf_hub_download
 
     return Path(hf_hub_download(REPO, FILE, revision=REVISION, local_dir=models_root() / NAME))
@@ -53,6 +55,7 @@ def dino_vits8(
     drop_path_rate: float = 0.0,
     grad_checkpointing: bool = False,
 ) -> nn.Module:
+    """ViT-S/8 DINO ; les poids sont telecharges s'ils manquent."""
     model = TimmViT(
         "vit_small_patch8_224",
         img_size=img_size,

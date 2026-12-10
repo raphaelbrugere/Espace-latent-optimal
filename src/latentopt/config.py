@@ -13,11 +13,12 @@ from latentopt import hub
 from latentopt.data.datasets.base import abbrev
 from latentopt.data.paths import PROJECT_ROOT
 
-# configs/ en chemin absolu pour @hydra.main : les commandes vivent dans le paquet, loin de configs/
+# Configs/ en chemin absolu pour @hydra.main : les commandes vivent dans le paquet, loin de configs/
 CONFIGS_DIR = (PROJECT_ROOT / "configs").as_posix()
 
 
 def register_resolvers() -> None:
+    """Enregistre les resolvers OmegaConf des configs (chemins, nom et date des runs)."""
     resolvers = {
         "project_root": lambda: PROJECT_ROOT.as_posix(),
         "run_name": hub.run_name,

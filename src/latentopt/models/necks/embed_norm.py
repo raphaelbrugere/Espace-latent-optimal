@@ -3,7 +3,7 @@
 import torch.nn as nn
 from torch import Tensor
 
-# nom de la normalisation -> constructeur (embed_dim)
+# Nom de la normalisation -> constructeur (embed_dim)
 NORMS = {"layernorm": nn.LayerNorm, "none": lambda dim: nn.Identity()}
 
 

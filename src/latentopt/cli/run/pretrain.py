@@ -60,7 +60,7 @@ def build(cfg: DictConfig) -> tuple[LeJEPAModule, DataLoader, DataLoader | None]
         drop_last=m.drop_last,
         num_workers=workers,
         persistent_workers=workers > 0,
-        # copie vers le GPU asynchrone ; ~100 Mo par pas (25 en uint8, env.augment_on_gpu),
+        # Copie vers le GPU asynchrone ; ~100 Mo par pas (25 en uint8, env.augment_on_gpu),
         # seul DataLoader ou cela compte
         pin_memory=run.resolve_device(cfg.env.device) == "cuda",
     )
@@ -154,7 +154,7 @@ def main(cfg: DictConfig) -> None:
         git_commit=git["commit"],
         git_dirty=git["dirty"],
         resumed_from=run.resumed_from(cfg, ckpt),
-        # empreinte des augmentations (data/transforms.py), comme `pipelines` de lo train
+        # Empreinte des augmentations (data/transforms.py), comme `pipelines` de lo train
         pipelines={"pretrain": views_transform(cfg).fingerprint()},
     )
     run.mlflow_finish(mlflow, payload)

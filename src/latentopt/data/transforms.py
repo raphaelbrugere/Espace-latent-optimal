@@ -34,11 +34,13 @@ class Resize(v2.Resize):
     mode par defaut de torchvision deplace des pixels de classe, ce qui fausse les masques."""
 
     def transform(self, inpt: Any, params: dict[str, Any]) -> Any:
+        """Resize, au plus proche voisin pour les masques."""
         if isinstance(inpt, tv_tensors.Mask):
             return TF.resize(inpt, self.size, interpolation=TF.InterpolationMode.NEAREST_EXACT)
         return super().transform(inpt, params)
 
     def extra_repr(self) -> str:
+        """Ajoute le mode d'interpolation des masques au repr."""
         return f"{super().extra_repr()}, masks=nearest_exact"
 
 
@@ -48,11 +50,13 @@ class ToFloatImage(v2.Transform):
     donc dans l'empreinte du pipeline."""
 
     def transform(self, inpt: Any, params: dict[str, Any]) -> Any:
+        """Image en float32 dans [0, 1] ; la cible reste inchangee."""
         if isinstance(inpt, (Image.Image, tv_tensors.Image)):
             return TF.to_dtype(TF.to_image(inpt), torch.float32, scale=True)
         return inpt
 
     def extra_repr(self) -> str:
+        """Affiche le type et la plage de sortie."""
         return "float32, [0, 1]"
 
 
@@ -91,7 +95,8 @@ class Enumerate(v2.Transform):
         self.choices = choices
 
     def extra_repr(self) -> str:
-        # les versions sont dans le repr, donc dans l'empreinte du pipeline
+        # Les versions sont dans le repr, donc dans l'empreinte du pipeline
+        """Liste les versions, pour l'empreinte du pipeline."""
         return ", ".join(f"{name!r}: {t!r}" for name, t in self.choices.items())
 
     def forward(self, *inputs: Any) -> Any:

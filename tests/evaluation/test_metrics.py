@@ -26,7 +26,7 @@ def test_top1_empty_is_zero_not_nan():
 
 def test_balanced_accuracy_averages_recall_per_class():
     m = M.BalancedAccuracy(3)
-    # classe 0 : 3 exemples, 3 justes ; classe 1 : 1 exemple, faux ; classe 2 absente
+    # Classe 0 : 3 exemples, 3 justes ; classe 1 : 1 exemple, faux ; classe 2 absente
     m.update(one_hot_logits([0, 0, 0, 0], 3), torch.tensor([0, 0, 0, 1]))
     out = m.compute()
     assert out["balanced_acc"] == pytest.approx((1.0 + 0.0) / 2)  # classe absente ignoree
@@ -60,7 +60,7 @@ def test_miou_hand_computed():
     pred = torch.tensor([[[0, 1], [1, 1]]])
     m = M.MeanIoU(2)
     m.update(seg_logits(pred, 2), y)
-    # classe 0 : inter 1, union 2 ; classe 1 : inter 2, union 3
+    # Classe 0 : inter 1, union 2 ; classe 1 : inter 2, union 3
     assert m.compute()["miou"] == pytest.approx((1 / 2 + 2 / 3) / 2)
 
 

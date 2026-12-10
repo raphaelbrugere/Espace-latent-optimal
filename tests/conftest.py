@@ -54,11 +54,11 @@ def isolated_data(tmp_path, monkeypatch) -> Path:
     monkeypatch.setenv("DATA_ROOT", str(root))
     monkeypatch.delenv("FEATURES_ROOT", raising=False)
     monkeypatch.delenv("MODELS_ROOT", raising=False)
-    # jamais le serveur de l'utilisateur ; setenv puis delenv : la valeur est aussi retiree a la
+    # Jamais le serveur de l'utilisateur ; setenv puis delenv : la valeur est aussi retiree a la
     # fin du test si quelque chose l'a definie entre-temps (elle fuirait vers les tests suivants)
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "")
     monkeypatch.delenv("MLFLOW_TRACKING_URI")
-    # comme run.quiet_libraries, que les tests qui appellent mlflow_logger directement sautent
+    # Comme run.quiet_libraries, que les tests qui appellent mlflow_logger directement sautent
     monkeypatch.setenv("MLFLOW_DISABLE_AGENT_HINT", "1")
     return root
 
@@ -84,7 +84,7 @@ def tiny_vit_cfg() -> dict:
     return dict(TINY_VIT, blocks=list(TINY_VIT["blocks"]))
 
 
-# couples neck + tete de la baseline, par famille de tache (evaluation/tasks.py)
+# Couples neck + tete de la baseline, par famille de tache (evaluation/tasks.py)
 PAIRS = {
     "linear": ("embed_norm", "linear"),
     "fpn": ("fpn", "conv_seg"),
@@ -119,8 +119,7 @@ def baseline():
 
     def read(task):
         cfg = OmegaConf.load(PROJECT_ROOT / "configs" / "task" / f"{task}.yaml")
-        override = {k.removeprefix("override /"): v
-                    for d in cfg.defaults for k, v in d.items()}  # fmt: skip
+        override = {k.removeprefix("override /"): v for d in cfg.defaults for k, v in d.items()}
         return override["neck"], override["head"], cfg.epochs
 
     return read

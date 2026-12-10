@@ -40,7 +40,7 @@ def tool(name: str, *overrides: str, root) -> None:
         f"env.data_root='{root}/data'",
         f"env.results_root='{root}/results'",
     ]
-    # stdin ferme : pas de terminal, donc pas de question " commit non pousse " (run.confirm_pushed)
+    # Stdin ferme : pas de terminal, donc pas de question " commit non pousse " (run.confirm_pushed)
     proc = subprocess.run(
         args,
         cwd=PROJECT_ROOT,
@@ -69,18 +69,32 @@ def pipeline(tmp_path_factory):
     tool("pretrain", "experiment=smoke", root=root)
     run = only("results/synth-vit_s8-lejepa-*", root)
 
-    # backbone designe par son nom, pas son chemin : retrouve dans results/ par hub.locate
+    # Backbone designe par son nom, pas son chemin : retrouve dans results/ par hub.locate
     # (telecharge depuis le Hub s'il manquait)
     for task in TASKS:
-        tool("train", "experiment=smoke_train", f"task={task}", "backbone=internal",
-             f"backbone.name={run.name}", "cache_features=false", root=root)  # fmt: skip
+        tool(
+            "train",
+            "experiment=smoke_train",
+            f"task={task}",
+            "backbone=internal",
+            f"backbone.name={run.name}",
+            "cache_features=false",
+            root=root,
+        )
     trained = {t: only(f"downstream/{t}-*", run) for t in TASKS}
 
-    # tete neuve sur le neck fpn de synthetic_seg, gele
+    # Tete neuve sur le neck fpn de synthetic_seg, gele
     source = trained["synthetic_seg"]
-    tool("train", "experiment=smoke_train", "task=synthetic_seg", "backbone=internal",
-         f"backbone.name={run.name}", f"neck_from={source.name}", "cache_features=false",
-         root=root)  # fmt: skip
+    tool(
+        "train",
+        "experiment=smoke_train",
+        "task=synthetic_seg",
+        "backbone=internal",
+        f"backbone.name={run.name}",
+        f"neck_from={source.name}",
+        "cache_features=false",
+        root=root,
+    )
     frozen = next(p for p in (run / "downstream").glob("synthetic_seg-*") if p != source)
 
     every = [*trained.values(), frozen]
@@ -92,8 +106,18 @@ def pipeline(tmp_path_factory):
 
 def test_backbone_folder_is_complete(pipeline):
     pre = pipeline["run"] / "backbone"
-    for name in ("config.yaml", "git.txt", "lineage.json", "run.log", "metrics.csv", "backbone.pt",
-                 "results.json", "mlflow.db", "README.md", "checkpoints/last.ckpt"):  # fmt: skip
+    for name in (
+        "config.yaml",
+        "git.txt",
+        "lineage.json",
+        "run.log",
+        "metrics.csv",
+        "backbone.pt",
+        "results.json",
+        "mlflow.db",
+        "README.md",
+        "checkpoints/last.ckpt",
+    ):
         assert (pre / name).exists(), name
     results = read(pre / "results.json")
     assert results["method"] == "lejepa" and results["steps"] > 0
@@ -162,8 +186,9 @@ def test_eval_flags_a_head_trained_on_another_backbone(pipeline, monkeypatch):
         ckpt = torch.load(tampered / "head.pt", map_location="cpu", weights_only=False)
         ckpt["backbone_sha256"] = "0" * 64
         torch.save(ckpt, tampered / "head.pt")
-        (entry,) = evaluate_downstream([tampered], "val", torch.device("cpu"),
-                                       cache_features=False).values()  # fmt: skip
+        (entry,) = evaluate_downstream(
+            [tampered], "val", torch.device("cpu"), cache_features=False
+        ).values()
         assert any("autre backbone" in v for v in entry["violations"])
     finally:
         shutil.rmtree(tampered)
@@ -194,12 +219,21 @@ def test_mlflow_sync_gathers_every_stage(pipeline):
     import mlflow
 
     results = pipeline["root"] / "results"
-    sync = [sys.executable, "-m", "latentopt.cli", "mlflow", "sync",
-            "--db", str(results / "mlflow.db"), "--no-hub"]  # fmt: skip
+    sync = [
+        sys.executable,
+        "-m",
+        "latentopt.cli",
+        "mlflow",
+        "sync",
+        "--db",
+        str(results / "mlflow.db"),
+        "--no-hub",
+    ]
     env = {**os.environ, "OUTPUT_ROOT": str(results)}  # results/ de la machine
     for expected in ("9 importes, 0 deja presents", "0 importes, 9 deja presents"):
-        proc = subprocess.run(sync, cwd=PROJECT_ROOT, capture_output=True, text=True,
-                              timeout=300, env=env)  # fmt: skip
+        proc = subprocess.run(
+            sync, cwd=PROJECT_ROOT, capture_output=True, text=True, timeout=300, env=env
+        )
         assert proc.returncode == 0, proc.stderr
         assert expected in proc.stdout
 
@@ -222,7 +256,7 @@ def test_mlflow_sync_gathers_every_stage(pipeline):
     evals = runs("eval/default")
     assert len(evals) == 4 and all(r.data.tags["eval_split"] == "val" for r in evals)
     assert all(r.data.tags["results/backbone/sha256"] == sha for r in evals)
-    # chaque eval est reliee a son entrainement par le tag `downstream`
+    # Chaque eval est reliee a son entrainement par le tag `downstream`
     links = {r.data.tags["downstream"] for r in evals}
     assert links == {r.data.tags["downstream"] for r in trained}
 

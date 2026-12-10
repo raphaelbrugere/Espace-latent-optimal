@@ -28,7 +28,7 @@ def test_get_task_unknown_lists_available():
 def test_task_is_consistent(name):
     t = tasks.get_task(name)
     assert t.num_classes > 1
-    # les transforms d'eval sont deterministes
+    # Les transforms d'eval sont deterministes
     assert getattr(t.eval_pipeline, "hflip", 0.0) == 0.0
     # Task est fige : le protocole ne se modifie pas a l'execution
     with pytest.raises(AttributeError):
@@ -37,9 +37,12 @@ def test_task_is_consistent(name):
 
 @pytest.mark.parametrize(
     "real,synthetic",
-    [("imagenette_cls", "synthetic_cls"), ("pets_seg", "synthetic_seg"),
-     ("pets_det", "synthetic_det")],
-)  # fmt: skip
+    [
+        ("imagenette_cls", "synthetic_cls"),
+        ("pets_seg", "synthetic_seg"),
+        ("pets_det", "synthetic_det"),
+    ],
+)
 def test_synthetic_tasks_mirror_the_real_protocol(real, synthetic, baseline):
     assert baseline(real) == baseline(synthetic)
     r, s = tasks.get_task(real), tasks.get_task(synthetic)

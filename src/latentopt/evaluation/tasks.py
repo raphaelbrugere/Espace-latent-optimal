@@ -42,6 +42,7 @@ class Task:
     collate_fn: Callable | None = None  # split d'eval seulement
 
     def dataset(self, split: str, train: bool = False) -> Any:
+        """Dataset du split, avec le pipeline d'entrainement ou d'evaluation."""
         return self.build(split, self.train_pipeline if train else self.eval_pipeline)
 
 
@@ -53,6 +54,7 @@ def classification(
     metric: str | None = None,
     augment: v2.Transform | None = None,
 ) -> Task:
+    """Tache de classification : traitement, augmentation et metrique top-1 ou equilibree."""
     balanced = metric == "balanced_acc"
     return Task(
         name=name,
@@ -94,6 +96,7 @@ def detection(
     size: int,
     augment: v2.Transform | None = None,
 ) -> Task:
+    """Tache de detection : traitement, augmentation et metrique de localisation."""
     return Task(
         name=name,
         num_classes=num_classes,
@@ -122,6 +125,7 @@ TASKS = {
 
 
 def get_task(name: str) -> Task:
+    """Tache par son nom ; KeyError si elle n'existe pas."""
     if name not in TASKS:
         raise KeyError(f"tache inconnue '{name}', disponibles : {sorted(TASKS)}")
     return TASKS[name]

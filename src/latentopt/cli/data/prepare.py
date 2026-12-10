@@ -86,6 +86,7 @@ def console_log() -> Iterator[None]:
 
 def main(argv: list[str] | None = None) -> None:
     # Tous les datasets et poids connus
+    """Point d'entree de `lo data prepare` : telecharge les datasets et poids demandes."""
     names = [*DATASETS, *WEIGHTS]
 
     # Lecture des arguments de la ligne de commande

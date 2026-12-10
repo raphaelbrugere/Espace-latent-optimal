@@ -279,7 +279,7 @@ def main(cfg: DictConfig) -> None:
         "names": {"neck": neck_name, "head": head_name},
         "classes": {"neck": type(downstream.neck).__name__, "head": type(downstream.head).__name__},
         "params": {"neck": count_params(downstream.neck), "head": count_params(downstream.head)},
-        # empreintes du traitement des images (data/transforms.py), verifiees par `lo eval`
+        # Empreintes du traitement des images (data/transforms.py), verifiees par `lo eval`
         "pipelines": {
             "train": task.train_pipeline.fingerprint(),
             "eval": task.eval_pipeline.fingerprint(),
@@ -296,7 +296,7 @@ def main(cfg: DictConfig) -> None:
     }
     hub.write_card(run_dir, results)
 
-    # marque le run termine (hub.parts)
+    # Marque le run termine (hub.parts)
     run.write_results(run_dir, results)
     run.mlflow_finish(mlflow, results)
     log.info(

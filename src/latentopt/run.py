@@ -73,7 +73,8 @@ def _git(*args: str) -> str | None:
 
 
 def git_info() -> dict[str, Any]:
-    # git absent ou hors depot : les champs valent None, le run ne plante pas
+    # Git absent ou hors depot : les champs valent None, le run ne plante pas
+    """Commit, branche et fichiers modifies du depot ; champs None hors depot."""
     changed = _git("status", "--porcelain")
     return {
         "commit": _git("rev-parse", "HEAD"),
@@ -144,7 +145,7 @@ def check_launch(cfg: DictConfig, git: dict[str, Any], check_dirty: bool = True)
             "env=dce hors d'un job Slurm : le run tournerait sur la passerelle. Soumettre "
             "avec launcher=long (ou short) et -m, ou lancer depuis une session srun."
         )
-    # tout run sur le DCE (job Slurm ou srun) ; les configs smoke mettent env.allow_dirty: true
+    # Tout run sur le DCE (job Slurm ou srun) ; les configs smoke mettent env.allow_dirty: true
     if check_dirty and cfg.env.name == "dce" and git["dirty"] and not cfg.env.allow_dirty:
         raise RuntimeError(
             "run sur le DCE avec un arbre git non commite (CONTRIBUTING.md) : commiter, ou "
@@ -486,7 +487,7 @@ def mlflow_logger(
         run_name=mlflow_run_name(cfg, run_dir),
         tracking_uri=uri,
         tags=tags,
-        # base du run : aucun artefact n'y est ecrit, ses fichiers sont deja a cote ;
+        # Base du run : aucun artefact n'y est ecrit, ses fichiers sont deja a cote ;
         # serveur (MLFLOW_TRACKING_URI) : son propre emplacement
         artifact_location=(run_dir.resolve() / "mlartifacts").as_uri()
         if uri.startswith("sqlite:")
@@ -508,6 +509,7 @@ def mlflow_logger(
 
 
 def _flatten(d: dict[str, Any], prefix: str = "") -> dict[str, Any]:
+    """Aplatit un dict imbrique en cles `a/b/c`."""
     out = {}
     for k, v in d.items():
         key = f"{prefix}/{k}" if prefix else str(k)

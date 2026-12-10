@@ -18,9 +18,12 @@ GIT = {"commit": "abc", "branch": "main", "dirty": False, "changed": []}
 def make_run(results, stage, exp, name, status="success", losses=(1.0, 0.5, 0.25)):
     """Un dossier de run complet : fichiers legers + base MLflow du run."""
     cfg = OmegaConf.create(
-        {"env": {"name": "local", "results_root": results.as_posix(), "mlflow": True},
-         "experiment_name": exp, "seed": 0}
-    )  # fmt: skip
+        {
+            "env": {"name": "local", "results_root": results.as_posix(), "mlflow": True},
+            "experiment_name": exp,
+            "seed": 0,
+        }
+    )
     run_dir = results / stage / exp / name
     run_dir.mkdir(parents=True)
     for f in run.MLFLOW_ARTIFACTS:
@@ -50,7 +53,11 @@ def test_sync_copies_runs_faithfully(results):
     run_dir = make_run(results, "pretrain", "exp", "2026-01-01")
     db = results / "mlflow.db"
     assert mlflow_sync.sync([results], db) == {
-        "imported": 1, "updated": 0, "present": 0, "running": 0}  # fmt: skip
+        "imported": 1,
+        "updated": 0,
+        "present": 0,
+        "running": 0,
+    }
 
     client, runs = central_runs(db)
     ((exp, r),) = runs
@@ -84,10 +91,18 @@ def test_sync_is_idempotent(results):
     db = results / "mlflow.db"
     mlflow_sync.sync([results], db)
     assert mlflow_sync.sync([results], db) == {
-        "imported": 0, "updated": 0, "present": 1, "running": 0}  # fmt: skip
+        "imported": 0,
+        "updated": 0,
+        "present": 1,
+        "running": 0,
+    }
     make_run(results, "pretrain", "exp", "b")
     assert mlflow_sync.sync([results], db) == {
-        "imported": 1, "updated": 0, "present": 1, "running": 0}  # fmt: skip
+        "imported": 1,
+        "updated": 0,
+        "present": 1,
+        "running": 0,
+    }
     assert len(central_runs(db)[1]) == 2
 
 
@@ -115,7 +130,11 @@ def test_running_copy_is_replaced_once_the_source_finishes(results):
     src.set_terminated(orig.info.run_id, status="FINISHED")
 
     assert mlflow_sync.sync([results], db) == {
-        "imported": 0, "updated": 1, "present": 0, "running": 0}  # fmt: skip
+        "imported": 0,
+        "updated": 1,
+        "present": 0,
+        "running": 0,
+    }
     client, runs = central_runs(db)
     ((_, r),) = runs  # une seule copie active ; l'ancienne est a la corbeille
     assert r.info.run_id != old.info.run_id
@@ -192,7 +211,11 @@ def test_a_run_both_local_and_on_the_hub_is_imported_once(tmp_path):
     shutil.copytree(run_dir, copy)
     db = tmp_path / "data" / "mlflow.db"
     assert mlflow_sync.sync([results, copy.parent], db) == {
-        "imported": 1, "updated": 0, "present": 1, "running": 0}  # fmt: skip
+        "imported": 1,
+        "updated": 0,
+        "present": 1,
+        "running": 0,
+    }
     assert mlflow_sync.sync([copy.parent], db)["present"] == 1
     assert len(central_runs(db)[1]) == 1
 

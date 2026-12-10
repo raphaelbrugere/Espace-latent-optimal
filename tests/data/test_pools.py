@@ -69,11 +69,19 @@ def test_pretraining_without_probe_has_no_validation():
     """Pool sans tache de classification (Pets) : ni sonde, ni DataLoader de validation."""
     from latentopt.cli.run.pretrain import build
 
-    cfg = compose_pretrain([
-        "backbone=vit_s8", "backbone.arch=vit_tiny_patch16_224", "backbone.embed_dim=24",
-        "backbone.blocks=[0,1]", "data=synthetic", "data.img_size=32", "data.probe_task=null",
-        "data.num_probe_classes=null", "env=ci",
-    ])  # fmt: skip
+    cfg = compose_pretrain(
+        [
+            "backbone=vit_s8",
+            "backbone.arch=vit_tiny_patch16_224",
+            "backbone.embed_dim=24",
+            "backbone.blocks=[0,1]",
+            "data=synthetic",
+            "data.img_size=32",
+            "data.probe_task=null",
+            "data.num_probe_classes=null",
+            "env=ci",
+        ]
+    )
     module, train, val = build(cfg)
     assert val is None and module.model.probe is None
     assert len(train.dataset) > 0

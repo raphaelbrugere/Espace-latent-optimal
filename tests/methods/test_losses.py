@@ -51,7 +51,7 @@ def test_sigreg_quadrature_buffers():
     assert torch.allclose(s.t, torch.tensor([0.0, 0.5, 1.0, 1.5, 2.0]))
     trapezoid = torch.tensor([0.5, 1.0, 1.0, 1.0, 0.5])
     assert torch.allclose(s.weights, trapezoid * torch.exp(-(s.t**2) / 2))
-    # buffers : suivent .to(device) et le state_dict
+    # Buffers : suivent .to(device) et le state_dict
     assert {"t", "phi", "weights"} <= set(s.state_dict())
 
 

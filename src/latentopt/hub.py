@@ -38,11 +38,11 @@ NONE = "none"  # partie inconnue : backbone externe ou aleatoire sans backbone_d
 BACKBONE, DOWNSTREAM, EVAL = "backbone", "downstream", "eval"
 INTERNAL_BACKBONE = "internal"  # configs/backbone/internal.yaml ; son parametre : backbone.name
 CARD = "README.md"
-# fichiers qui font d'un dossier une partie terminee (results.json : ecrit en dernier)
+# Fichiers qui font d'un dossier une partie terminee (results.json : ecrit en dernier)
 BACKBONE_FILES = ("backbone.pt", "config.yaml", "results.json")
 DOWNSTREAM_FILES = ("head.pt", "config.yaml", "results.json")
 EVAL_FILES = ("results.json",)
-# jamais publies : reprise sur le DCE (checkpoints), artefacts MLflow, Slurm, cache du Hub.
+# Jamais publies : reprise sur le DCE (checkpoints), artefacts MLflow, Slurm, cache du Hub.
 # mlflow.db est publie : `lo mlflow sync` le relit sur le Hub pour la base d'equipe.
 EXCLUDED_DIRS = {"checkpoints", "mlartifacts", ".submitit", ".cache"}
 
@@ -100,10 +100,12 @@ def stamp(num: int | str | None = None) -> str:
 
 
 def _given(value: Any) -> bool:
+    """Vrai si la valeur est renseignee (ni vide, ni None)."""
     return value not in (None, "", "None", "null")
 
 
 def _split(name: str, n: int, form: str) -> list[str]:
+    """Decoupe un nom en `n` parties separees par des tirets."""
     parts = name.split("-")
     if len(parts) != n:
         raise ValueError(f"{name!r} : attendu {form}")
@@ -139,6 +141,7 @@ def downstream_name(task: str, neck: str, head: str, date: str) -> str:
 
 
 def parse_downstream(name: str) -> DownstreamName:
+    """Decoupe un nom de run downstream en ses quatre parties."""
     return DownstreamName(*_split(name, 4, "<tache>-<neck>-<tete>-<date>"))
 
 
@@ -268,6 +271,7 @@ def fetch(name: str, org: str = ORG, only: list[str] | None = None) -> Path:
 
 
 def _done(folder: Path, required: tuple[str, ...]) -> bool:
+    """Vrai si tous les fichiers requis existent dans le dossier."""
     return all((folder / f).exists() for f in required)
 
 
@@ -313,16 +317,19 @@ def files(folder: Path, keep: Callable[[Path], bool] = lambda rel: True) -> list
 
 
 def _commit(res: dict) -> str:
+    """Commit court du run, avec la mention si l'arbre etait modifie."""
     commit = res.get("git_commit")
     dirty = " (non commite)" if res.get("git_dirty") else ""
     return (f"`{commit[:8]}`" if commit else "") + dirty
 
 
 def _num(n: Any) -> str:
+    """Nombre avec separateurs ; chaine vide si ce n'est pas un entier."""
     return f"{n:,}" if isinstance(n, int) else ""
 
 
 def _rows(rows: list[tuple[str, Any]]) -> list[str]:
+    """Tableau Markdown a deux colonnes."""
     out = ["| | |", "|---|---|"]
     return out + [f"| {k} | {'' if v is None else v} |" for k, v in rows]
 

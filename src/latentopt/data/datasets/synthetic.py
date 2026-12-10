@@ -20,6 +20,7 @@ SEEDS = {"train": 0, "val": 2, "test": 1}
 
 
 def noise(rng: np.random.RandomState, w: int, h: int) -> Image.Image:
+    """Bruit gaussien en image RGB."""
     return Image.fromarray(np.clip(rng.randn(h, w, 3) * 20 + 128, 0, 255).astype(np.uint8))
 
 
@@ -34,6 +35,7 @@ class ShapesSource(ClsSource):
         return self.n
 
     def ids(self) -> list[str]:
+        """Ids 0 a n-1 : pas de split fige, la graine fait le split."""
         return [str(i) for i in range(self.n)]  # pas de split fige : la graine fait le split
 
     def __getitem__(self, i: int) -> tuple[Image.Image, int]:
@@ -62,6 +64,7 @@ class BlobsSource(SegSource):
         return self.n
 
     def ids(self) -> list[str]:
+        """Ids 0 a n-1 : pas de split fige, la graine fait le split."""
         return [str(i) for i in range(self.n)]  # pas de split fige : la graine fait le split
 
     def __getitem__(self, i: int) -> tuple[Image.Image, tv_tensors.Mask]:
@@ -89,6 +92,7 @@ class HeadsSource(DetSource):
         return self.n
 
     def ids(self) -> list[str]:
+        """Ids 0 a n-1 : pas de split fige, la graine fait le split."""
         return [str(i) for i in range(self.n)]  # pas de split fige : la graine fait le split
 
     def __getitem__(self, i: int) -> tuple[Image.Image, dict[str, Any]]:
@@ -115,17 +119,21 @@ class Synthetic(DatasetSpec):
         return ShapesSource(SIZES["train"], num_classes, SEEDS["train"])
 
     def tasks(self) -> dict[str, Callable]:
+        """Constructeurs des trois taches."""
         return {"cls": self.build_cls, "seg": self.build_seg, "det": self.build_det}
 
     def build_cls(self, split: str, transform: Callable, num_classes: int = 10) -> Subset:
+        """Subset de classification du split demande."""
         source = ShapesSource(SIZES[split], num_classes, SEEDS[split])
         return Subset(source, range(len(source)), transform)
 
     def build_seg(self, split: str, transform: Callable) -> Subset:
+        """Subset de segmentation du split demande."""
         source = BlobsSource(SIZES[split], SEEDS[split])
         return Subset(source, range(len(source)), transform)
 
     def build_det(self, split: str, transform: Callable) -> Subset:
+        """Subset de detection du split demande."""
         source = HeadsSource(SIZES[split], SEEDS[split])
         return Subset(source, range(len(source)), transform)
 

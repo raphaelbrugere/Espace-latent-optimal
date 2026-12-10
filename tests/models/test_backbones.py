@@ -41,7 +41,7 @@ def test_vit_normalizes_its_input_like_the_former_transform_did(tiny_vit):
     old = TF.normalize(x, contract.IMAGENET_MEAN, contract.IMAGENET_STD)  # ancienne chaine
     with torch.no_grad():
         out = tiny_vit(x)
-        # le meme backbone, avec ses buffers neutralises, recoit l'entree deja normalisee
+        # Le meme backbone, avec ses buffers neutralises, recoit l'entree deja normalisee
         tiny_vit.mean.zero_(), tiny_vit.std.fill_(1.0)
         ref = tiny_vit(old)
     for k in out:
@@ -89,8 +89,9 @@ def test_vit_rebuilt_from_config_and_state_dict_is_identical(tiny_vit, tiny_vit_
 def test_vit_grad_checkpointing_gives_same_output():
     torch.manual_seed(0)
     a = TimmViT("vit_tiny_patch16_224", img_size=32, embed_dim=8, blocks=(0, 1))
-    b = TimmViT("vit_tiny_patch16_224", img_size=32, embed_dim=8, blocks=(0, 1),
-                grad_checkpointing=True)  # fmt: skip
+    b = TimmViT(
+        "vit_tiny_patch16_224", img_size=32, embed_dim=8, blocks=(0, 1), grad_checkpointing=True
+    )
     b.load_state_dict(a.state_dict())
     a.eval(), b.eval()
     x = torch.randn(1, 3, 32, 32)

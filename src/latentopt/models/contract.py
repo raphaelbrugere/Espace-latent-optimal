@@ -72,6 +72,7 @@ def normalize_input(backbone: nn.Module, x: torch.Tensor) -> torch.Tensor:
 
 
 def count_params(module: nn.Module) -> int:
+    """Nombre de parametres du module."""
     return sum(p.numel() for p in module.parameters())
 
 
@@ -155,6 +156,7 @@ def check_backbone(backbone: nn.Module, size: int = 64) -> None:
 
 
 def _save(module: nn.Module, path: str | Path, seed: int, **fields: Any) -> None:
+    """Ecrit le checkpoint : poids, nombre de parametres, graine et ligne de commande."""
     import sys
 
     payload = {"state_dict": module.state_dict(), "params": count_params(module), "seed": seed}

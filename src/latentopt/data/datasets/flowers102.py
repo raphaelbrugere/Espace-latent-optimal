@@ -23,6 +23,7 @@ class Flowers102Source(ClsSource):
         self.ds = TvFlowers102(root, split=split, download=False)
 
     def ids(self) -> list[str]:
+        """Noms des fichiers d'images, dans l'ordre du split officiel."""
         return [path.name for path in self.ds._image_files]  # attribut prive de torchvision
 
     def __len__(self) -> int:
@@ -48,6 +49,7 @@ class Flowers102(DownloadableDataset):
         return True
 
     def download(self, root: Path | None = None, force: bool = False) -> None:
+        """Telecharge le dataset ; `force` supprime d'abord l'ancien telechargement."""
         root = root or datasets_root()
         if force:
             reset(root / FOLDER)
@@ -57,6 +59,7 @@ class Flowers102(DownloadableDataset):
         """Fige les trois splits officiels, sauf si deja fait : aucun calcul, juste leurs ids."""
 
         def compute() -> splits.Computed:
+            """Ids des trois splits officiels, a la suite, avec leurs indices."""
             parts, ids = {}, []
             for split in ("train", "val", "test"):
                 split_ids = Flowers102Source(split, root).ids()
@@ -67,6 +70,7 @@ class Flowers102(DownloadableDataset):
         return [splits.freeze(self.NAME, compute, force)]
 
     def tasks(self) -> dict[str, Callable]:
+        """Constructeur de la tache de classification."""
         return {"cls": self.build}
 
     def build(self, split: str, transform: Callable, root: Path | None = None) -> Subset:

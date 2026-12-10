@@ -12,8 +12,11 @@ from latentopt.models import contract, recipe
 from latentopt.models.heads import ConvSegHead, LinearHead
 from latentopt.models.necks import EmbedNorm, FPNNeck
 
-PAIRS = {"linear": ("embed_norm", "linear"), "fpn": ("fpn", "conv_seg"),
-         "soft_argmax": ("conv_trunk", "soft_argmax")}  # fmt: skip
+PAIRS = {
+    "linear": ("embed_norm", "linear"),
+    "fpn": ("fpn", "conv_seg"),
+    "soft_argmax": ("conv_trunk", "soft_argmax"),
+}
 
 
 def from_recipe(name, backbone, num_classes, **neck):

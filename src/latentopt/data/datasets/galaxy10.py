@@ -36,9 +36,11 @@ class Galaxy10Source(ClsSource):
         self.ds = load_from_disk(str(root / FOLDER))
 
     def ids(self) -> list[str]:
+        """Numeros de ligne de la concatenation train + test."""
         return [str(i) for i in range(len(self.ds))]
 
     def labels(self) -> list[int]:
+        """Labels de toutes les lignes, pour la stratification."""
         return [int(y) for y in self.ds["label"]]
 
     def __len__(self) -> int:
@@ -58,6 +60,7 @@ class Galaxy10Pool(ClsSource):
         self.rows = splits.indices(Galaxy10.NAME, "train", self.source.ids())
 
     def ids(self) -> list[str]:
+        """Numeros de ligne du split train fige, meme convention que Galaxy10Source."""
         return [str(row) for row in self.rows]  # meme convention que Galaxy10Source
 
     def __len__(self) -> int:
@@ -76,6 +79,7 @@ class Galaxy10(DownloadableDataset):
     ABBREV = "gal10d"
 
     def present(self, root: Path | None = None) -> bool:
+        """Vrai si la copie save_to_disk existe dans `root`."""
         return ((root or datasets_root()) / FOLDER).exists()
 
     def download(self, root: Path | None = None, force: bool = False) -> None:
@@ -99,6 +103,7 @@ class Galaxy10(DownloadableDataset):
         """Fige le stratifie 80/10/10 de la revision epinglee, sauf si deja fait."""
 
         def compute() -> splits.Computed:
+            """Stratifie 80/10/10 sur les labels, avec les ids de la source."""
             source = Galaxy10Source(root)
             meta = {"repo": REPO, "revision": REVISION, "seed": 0, "fracs": splits.STRATIFIED_FRACS}
             indices = splits.stratified(source.labels())
@@ -120,9 +125,11 @@ class Galaxy10(DownloadableDataset):
             )
 
     def tasks(self) -> dict[str, Callable]:
+        """Constructeur de la tache de classification."""
         return {"cls": self.build}
 
     def build(self, split: str, transform: Callable, root: Path | None = None) -> Subset:
+        """Subset du split demande, apres verification de la revision."""
         self.check_splits(root)
         source = Galaxy10Source(root)
         return Subset(source, splits.indices(self.NAME, split, source.ids()), transform)

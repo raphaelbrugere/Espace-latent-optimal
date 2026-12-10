@@ -198,16 +198,33 @@ def results(tmp_path, monkeypatch):
     monkeypatch.setenv("OUTPUT_ROOT", str(tmp_path / "results"))
     root = tmp_path / "results" / BB
     backbone = {"backbone_sha256": "abc", "backbone_params": 21_000_000, "epochs": 1}
-    write(root / "backbone", backbone_pt="w", config_yaml="a: 1", mlflow_db="x", README_md="b",
-          results_json=backbone)  # fmt: skip
+    write(
+        root / "backbone",
+        backbone_pt="w",
+        config_yaml="a: 1",
+        mlflow_db="x",
+        README_md="b",
+        results_json=backbone,
+    )
     write(root / "backbone" / "checkpoints", last_ckpt="x")
     ds = root / "downstream" / DS
-    write(ds, neck_pt="w", head_pt="w", config_yaml="a: 1", mlflow_db="x", README_md="d",
-          results_json=DS_RESULTS)  # fmt: skip
+    write(
+        ds,
+        neck_pt="w",
+        head_pt="w",
+        config_yaml="a: 1",
+        mlflow_db="x",
+        README_md="d",
+        results_json=DS_RESULTS,
+    )
     write(ds / "eval" / EVAL, config_yaml="a: 1", mlflow_db="x", results_json={"score": 0.4})
     write(ds / "eval" / "val-20261119_110000", config_yaml="a: 1")  # eval en cours
-    write(root / "downstream" / FROZEN, head_pt="w", config_yaml="a: 1",
-          results_json={**DS_RESULTS, "neck_frozen": True})  # fmt: skip
+    write(
+        root / "downstream" / FROZEN,
+        head_pt="w",
+        config_yaml="a: 1",
+        results_json={**DS_RESULTS, "neck_frozen": True},
+    )
     write(root / "downstream" / "pets_seg-fpn-conv_seg-20261120_090000", config_yaml="a: 1")
     return root
 

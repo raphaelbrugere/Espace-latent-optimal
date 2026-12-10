@@ -83,7 +83,7 @@ class SoftArgmaxHead(nn.Module):
         target_stride: int = 8,
     ) -> None:
         super().__init__()
-        # stride le plus proche de target_stride ; a egalite (ViT simple), le plus profond
+        # Stride le plus proche de target_stride ; a egalite (ViT simple), le plus profond
         level = min(reversed(feature_info), key=lambda f: abs(f["stride"] - target_stride))
         self.name = level["name"]
         self.in_keys = [self.name]  # entrees lues dans le dict du backbone
@@ -110,7 +110,7 @@ class SoftArgmaxHead(nn.Module):
         center_x = (cols.flatten() + dx) / W
         center_y = (rows.flatten() + dy) / H
 
-        # esperance sous l'attention
+        # Esperance sous l'attention
         cx, cy, w, h = ((v * weights).sum(dim=1) for v in (center_x, center_y, width, height))
         box = torch.stack([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], dim=1).clamp(0, 1)
 

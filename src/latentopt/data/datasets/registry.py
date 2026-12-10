@@ -16,5 +16,5 @@ ALL: tuple[DatasetSpec, ...] = (
     synthetic.DATASET,
 )
 BY_NAME = {d.NAME: d for d in ALL}
-# ce que `lo data prepare` propose : synthetic, genere a la volee, n'y est pas
+# Ce que `lo data prepare` propose : synthetic, genere a la volee, n'y est pas
 DOWNLOADABLE = {d.NAME: d for d in ALL if isinstance(d, DownloadableDataset)}

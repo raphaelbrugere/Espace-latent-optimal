@@ -24,7 +24,9 @@ class Source(Protocol[T]):
 
     def __getitem__(self, i: int) -> tuple[Image.Image, T]: ...
 
-    def ids(self) -> list[str]: ...
+    def ids(self) -> list[str]:
+        """Identifiant stable de chaque element, dans l'ordre de la source."""
+        ...
 
     def __repr__(self) -> str:
         split = getattr(self, "split", None)

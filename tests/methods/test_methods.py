@@ -19,7 +19,7 @@ from latentopt.methods import views as views_lib
 from latentopt.methods.views import JITTER, GpuAugment
 from latentopt.models.contract import weights_hash
 
-# self.log() hors Trainer : sans effet, avertissement attendu
+# Self.log() hors Trainer : sans effet, avertissement attendu
 pytestmark = pytest.mark.filterwarnings("ignore:.*self.log.*")
 
 # --- MultiViewTransform ------------------------------------------------------------------
@@ -147,9 +147,15 @@ def test_other_steps_match_torchvision():
 
 def gpu_augment(**overrides):
     params = {
-        "jitter": JITTER, "jitter_p": 0.8, "grayscale_p": 0.2, "blur_kernel_size": 7,
-        "blur_sigma": (0.1, 2.0), "blur_p": 0.5, "solarize_threshold": 128, "solarize_p": 0.1,
-    }  # fmt: skip
+        "jitter": JITTER,
+        "jitter_p": 0.8,
+        "grayscale_p": 0.2,
+        "blur_kernel_size": 7,
+        "blur_sigma": (0.1, 2.0),
+        "blur_p": 0.5,
+        "solarize_threshold": 128,
+        "solarize_p": 0.1,
+    }
     return GpuAugment(**{**params, **overrides})
 
 

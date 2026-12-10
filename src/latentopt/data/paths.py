@@ -24,12 +24,15 @@ def data_root() -> Path:
 
 
 def datasets_root() -> Path:
+    """Dossier des datasets telecharges (DATA_ROOT/datasets)."""
     return data_root() / "datasets"
 
 
 def features_root() -> Path:
+    """Dossier du cache de features (FEATURES_ROOT, sinon DATA_ROOT/features)."""
     return Path(os.environ.get("FEATURES_ROOT", data_root() / "features")).resolve()
 
 
 def models_root() -> Path:
+    """Dossier des poids externes (MODELS_ROOT, sinon DATA_ROOT/models)."""
     return Path(os.environ.get("MODELS_ROOT", data_root() / "models")).resolve()

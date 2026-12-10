@@ -3,7 +3,7 @@
 import os
 
 MLFLOW_DB = "mlflow.db"
-# fichiers legers du run, joints au run dans la base centrale par `lo mlflow sync`
+# Fichiers legers du run, joints au run dans la base centrale par `lo mlflow sync`
 MLFLOW_ARTIFACTS = ("config.yaml", "git.txt", "lineage.json", "results.json", "run.log")
 
 

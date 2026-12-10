@@ -58,7 +58,7 @@ class TimmMobileNetV2(nn.Module):
         self.embed_dim = self.mobilenet.num_features
         self.feature_info = []
         for b in self.blocks:
-            # canaux : derniere BatchNorm du groupe ; stride : produit de ceux des convolutions
+            # Canaux : derniere BatchNorm du groupe ; stride : produit de ceux des convolutions
             # depuis l'entree (stem compris)
             layers = [self.mobilenet.conv_stem, *groups[: b + 1]]
             convs = [m for layer in layers for m in layer.modules() if isinstance(m, nn.Conv2d)]
@@ -72,7 +72,7 @@ class TimmMobileNetV2(nn.Module):
             )
 
     def forward(self, x: Tensor) -> dict[str, Tensor]:
-        # extra_blocks : un indice par groupe de blocs, 0 etant le stem, d'ou b + 1
+        # Extra_blocks : un indice par groupe de blocs, 0 etant le stem, d'ou b + 1
         final, maps = self.mobilenet.forward_intermediates(
             normalize_input(self, x),
             indices=[b + 1 for b in self.blocks],

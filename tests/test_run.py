@@ -38,7 +38,7 @@ def test_dce_run_with_dirty_tree_is_refused(monkeypatch):
 
 
 def test_dce_dirty_tree_is_not_exempted_by_experiment_name(monkeypatch):
-    # l'exemption des smoke runs est env.allow_dirty: true dans leur config, pas leur nom
+    # L'exemption des smoke runs est env.allow_dirty: true dans leur config, pas leur nom
     monkeypatch.setenv("SLURM_JOB_ID", "1")
     with pytest.raises(RuntimeError, match="non commite"):
         run.check_launch(cfg("dce", experiment="smoke"), DIRTY)
@@ -247,9 +247,13 @@ def test_git_info_structure():
 def test_prepare_writes_resolved_config_and_git(tmp_path, monkeypatch):
     monkeypatch.setattr(run, "git_info", lambda: DIRTY)
     c = OmegaConf.create(
-        {"env": {"name": "local", "allow_dirty": False}, "experiment_name": "e",
-         "a": 2, "b": "${a}"}
-    )  # fmt: skip
+        {
+            "env": {"name": "local", "allow_dirty": False},
+            "experiment_name": "e",
+            "a": 2,
+            "b": "${a}",
+        }
+    )
     git = run.prepare(c, tmp_path / "r")
     assert git == {**DIRTY, "lineage": run.lineage()}
     saved = OmegaConf.load(tmp_path / "r" / "config.yaml")
@@ -375,8 +379,13 @@ def test_mlflow_records_config_git_and_results(tmp_path, monkeypatch):
     logger = run.mlflow_logger(mlflow_cfg(tmp_path), "train", run_dir, git)
     logger.log_metrics({"train/loss": 1.0}, step=0)
     logger.log_metrics({"train/loss": 0.5}, step=1)
-    results = {"val": {"top1": 0.5}, "neck_frozen": True, "backbone_sha256": "ab" * 32,
-               "head_params": 1000, "changed": ["a", "b"]}  # fmt: skip
+    results = {
+        "val": {"top1": 0.5},
+        "neck_frozen": True,
+        "backbone_sha256": "ab" * 32,
+        "head_params": 1000,
+        "changed": ["a", "b"],
+    }
     run.mlflow_finish(logger, results)
     logger.finalize("success")
 
