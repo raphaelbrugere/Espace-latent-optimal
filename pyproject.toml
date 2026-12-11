@@ -60,6 +60,7 @@ dev = [
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "ruff>=0.17.3",
+    "umap-learn>=0.6.0",
 ]
 
 [tool.ruff]
