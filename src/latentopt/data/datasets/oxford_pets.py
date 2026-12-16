@@ -1,10 +1,7 @@
-"""Oxford-IIIT Pet : une source, deux taches.
+"""Oxford-IIIT Pet : une source, deux taches (segmentation et detection).
 
-Segmentation : trimap {1, 2, 3} ramene a {0, 1, 2} (animal, fond, contour).
-    train / val = holdout 95/5 de trainval (fige) ; test = test officiel.
-Detection : boite de la tete et espece (0 chat, 1 chien), une instance par image.
-    Les boites n'existent que pour une partie de trainval (annotations/xmls) :
-    stratifie 80/10/10 par espece sur ce sous-ensemble (fige).
+Le trimap {1, 2, 3} est ramene a {0, 1, 2}. Les boites n'existent que pour une partie de
+trainval (annotations/xmls) : le split de detection ne porte que sur cette partie.
 """
 
 import xml.etree.ElementTree as ET
@@ -183,6 +180,7 @@ class OxfordPets(DownloadableDataset):
         return [self.freeze_seg_splits(root, force), self.freeze_det_splits(root, force)]
 
     def build_seg(self, split: str, transform: Callable, root: Path | None = None) -> Subset:
+        """Subset de segmentation : `test` lit le test officiel, les autres lisent trainval."""
         self.freeze_seg_splits(root)  # cree le JSON s'il manque, sinon ne fait rien
         source = PetsSegSource("test" if split == "test" else "trainval", root)
         return Subset(source, splits.indices(SEG_NAME, split, source.ids()), transform)

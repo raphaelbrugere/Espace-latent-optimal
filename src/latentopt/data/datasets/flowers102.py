@@ -70,6 +70,7 @@ class Flowers102(DownloadableDataset):
         return {"cls": self.build}
 
     def build(self, split: str, transform: Callable, root: Path | None = None) -> Subset:
+        """Subset du split officiel demande (`train`, `val` ou `test`)."""
         self.freeze_splits(root)  # cree le JSON s'il manque, sinon ne fait rien
         source = Flowers102Source(split, root)
         return Subset(source, splits.indices(self.NAME, split, source.ids()), transform)

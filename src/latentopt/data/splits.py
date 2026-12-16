@@ -84,12 +84,22 @@ def freeze(name: str, compute: Callable[[], Computed], force: bool = False) -> P
     path = SPLITS_DIR / f"{name}.json"
     existed = path.exists()
     if existed and not force:
-        log.info("splits %s : deja figes, conserves (%s)", name, path)
+        log.info(
+            "splits %s : deja figes, conserves (%s)",
+            name,
+            path,
+        )
         return path
     result = compute()
     path = _save(name, result.indices, result.ids, **result.meta)
     sizes = ", ".join(f"{k} {len(v)}" for k, v in result.indices.items())
-    log.info("splits %s : %s (%s) -> %s", name, "reecrits" if existed else "crees", sizes, path)
+    log.info(
+        "splits %s : %s (%s) -> %s",
+        name,
+        "reecrits" if existed else "crees",
+        sizes,
+        path,
+    )
     return path
 
 

@@ -319,7 +319,12 @@ def prepare(cfg: DictConfig, run_dir: Path, check_dirty: bool = True) -> dict[st
     (run_dir / "lineage.json").write_text(
         json.dumps(git["lineage"], indent=2) + "\n", encoding="utf-8"
     )
-    log.info("run dir %s | commit %s%s", run_dir, git["commit"], " (dirty)" if git["dirty"] else "")
+    log.info(
+        "run dir %s | commit %s%s",
+        run_dir,
+        git["commit"],
+        " (dirty)" if git["dirty"] else "",
+    )
     return git
 
 
@@ -369,7 +374,10 @@ def save_backbone(run_dir: Path, backbone: nn.Module, **results: Any) -> dict[st
     }
     hub.write_card(run_dir, payload)
     write_results(run_dir, payload)
-    log.info("backbone.pt sauvegarde, sha256 %s", payload["backbone_sha256"][:12])
+    log.info(
+        "backbone.pt sauvegarde, sha256 %s",
+        payload["backbone_sha256"][:12],
+    )
     return payload
 
 
@@ -412,9 +420,14 @@ def name_tags(run_dir: Path) -> dict[str, str]:
     except ValueError:  # dossier hors convention
         return {}
     name = hub.parse(root.name)
-    tags = {"data": name.data, "arch": name.arch, "method": name.method,
-            "backbone_date": name.date, "backbone_run": root.name,
-            "hub_repo": hub.repo_id(root.name)}  # fmt: skip
+    tags = {
+        "data": name.data,
+        "arch": name.arch,
+        "method": name.method,
+        "backbone_date": name.date,
+        "backbone_run": root.name,
+        "hub_repo": hub.repo_id(root.name),
+    }
     trained = run_dir.parent.parent if run_dir.parent.name == hub.EVAL else run_dir
     if trained.parent.name == hub.DOWNSTREAM:
         ds = hub.parse_downstream(trained.name)
@@ -530,5 +543,9 @@ class LogProgress(L.Callback):
         elapsed = (time.time() - self.t0) / 60
         log.info(
             "epoch %d/%d | %s | lr %.2e | %.1f min",
-            trainer.current_epoch + 1, trainer.max_epochs, metrics, lr, elapsed,
-        )  # fmt: skip
+            trainer.current_epoch + 1,
+            trainer.max_epochs,
+            metrics,
+            lr,
+            elapsed,
+        )

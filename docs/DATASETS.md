@@ -19,6 +19,23 @@ Les MD5 sont ceux que torchvision vérifie au téléchargement. Les tailles sont
 
 ## Un dataset dans le code
 
+Hiérarchie (`base.py`) : une `Source` lit les données brutes, un `DatasetSpec` les fabrique, et un `Subset` filtre
+une source par split et lui applique le transform :
+
+```
+Source (Protocol)                 __len__, __getitem__ -> (image, cible), ids()
+ ├─ ClsSource = Source[int]       cible : label
+ ├─ SegSource = Source[Mask]      cible : masque (H, W)
+ └─ DetSource = Source[dict]      cible : boîtes + label
+
+DatasetSpec (ABC)                 NAME, ABBREV, pretraining_images(), tasks()
+ ├─ DownloadableDataset (ABC)     present(), download(), freeze_splits()
+ │   └─ Imagenette, Flowers102, Galaxy10, OxfordPets
+ └─ Synthetic                     généré à la volée
+
+Subset (Dataset torch)            source + indices + transform(image, cible)
+```
+
 Chaque module de dataset de `src/latentopt/data/datasets/` (hors `base.py`, `registry.py` et `__init__.py`) définit une
 classe et son instance `DATASET`. Un dataset, c'est une classe qui donne :
 

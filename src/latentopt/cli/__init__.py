@@ -4,9 +4,9 @@
     lo --help                       liste des commandes
     python -m latentopt.cli ...     equivalent, sans le script installe
 
-Les commandes sont declarees ici, independamment de l'emplacement de leur code : un module peut
-etre deplace ou renomme sans changer la commande. Chaque module n'est importe qu'a l'appel de
-sa commande (`lo --help` reste instantane). Ajouter une commande : une ligne dans COMMANDS.
+Les commandes sont declarees dans COMMANDS, independamment du module qui les implante : un
+module peut etre deplace sans changer la commande. Chaque module n'est importe qu'a l'appel
+(`lo --help` reste instantane). Ajouter une commande : une ligne dans COMMANDS.
 """
 
 import importlib
@@ -64,10 +64,13 @@ def resolve(argv: list[str]) -> tuple[tuple[str, ...], list[str]]:
 
 def main(argv: list[str] | None = None) -> int:
     """Execute une commande ; renvoie 2 si elle est inconnue, sinon son code (0 par defaut)."""
+    # Aide generale si aucune commande, ou demande explicite
     argv = sys.argv[1:] if argv is None else argv
     if not argv or argv[0] in ("-h", "--help", "help"):
         print(usage())
         return 0
+
+    # Commande inconnue : message avec les commandes proches
     try:
         words, rest = resolve(argv)
     except KeyError:
@@ -75,16 +78,19 @@ def main(argv: list[str] | None = None) -> int:
         hint = ", ".join("lo " + " ".join(w) for w in group) if group else "lo --help"
         print(f"commande inconnue : lo {' '.join(argv[:2])}\nvoir : {hint}", file=sys.stderr)
         return 2
+
+    # Garde-fou des runs : seulement sur la machine qui lance (PC, passerelle du DCE), un job
+    # Slurm ne peut pas repondre. Pas pour l'aide d'une commande
     module, func, family, _ = COMMANDS[words]
-    # ici, sur la machine qui lance (PC, passerelle du DCE) : un job Slurm ne peut pas repondre
     if family == "run" and "--help" not in rest and "-h" not in rest:
         from latentopt.run import confirm_pushed
 
         if not confirm_pushed():
             print("Run annule : git push, puis relancer.", file=sys.stderr)
             return 1
+
+    # Import tardif du module, puis appel avec sys.argv reecrit comme un programme a part
     fn = getattr(importlib.import_module(module), func)
-    # la commande se presente comme un programme a part entiere (" usage: lo hub push ... ")
     saved, sys.argv = sys.argv, [f"lo {' '.join(words)}", *rest]
     try:
         result = fn() if family == "run" else fn(rest)  # @hydra.main lit sys.argv

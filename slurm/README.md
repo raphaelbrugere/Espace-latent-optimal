@@ -223,6 +223,7 @@ override : `env.<clé>=<valeur>`.
 | `num_workers` (6) | + 1 processus par worker | mieux alimenté si les données le font attendre | + par worker | GPU sous 100 % : en ajouter (cœurs du nœud − 1 au plus) ; RAM pleine : en retirer |
 | `grad_checkpointing` (`auto`) | — | mémoire ↓↓, calcul ↑ (forward refait au backward) : plus lent | — | `true` si la mémoire GPU manque, `false` si elle suffit. `auto` : actif sous 20 Go (seuil choisi pour la baseline) |
 | `compile` (`true`) | compilation au démarrage | plus rapide ensuite ; 1re epoch plus longue | compilation au démarrage | `false` pour déboguer ; `true` arrête le job si Triton manque |
+| `augment_on_gpu` (`false`) | augmentations des vues retirées des workers | + calcul des augmentations | — | GPU sous 100 % et CPU saturé malgré `num_workers` : petits backbones (MobileNetV2). Les vues gardent la même distribution, pas les mêmes tirages |
 | `device` (`cuda`) | calcul si `cpu` | calcul si `cuda` | — | `cpu` : smoke run sans GPU |
 | `data_root` (`<dépôt>/data`) | — | — | — | données lentes à lire (home réseau) : copier dans `$TMPDIR` et y pointer `DATA_ROOT` |
 | `progress_bar` (`false`) | — | — | — | `true` en `srun` pour voir les it/s |
@@ -241,7 +242,8 @@ et comparer la durée par epoch à partir de la 3e. Depuis un second terminal su
 nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv -l 2
 ```
 
-- GPU sous 100 % : les données freinent (`num_workers`, `$TMPDIR`) ;
+- GPU sous 100 % : les données freinent (`num_workers`, `$TMPDIR`, puis `augment_on_gpu` si
+  tous les cœurs sont occupés) ;
 - mémoire libre avec `grad_checkpointing` : essayer sans.
 
 Garder la combinaison la plus rapide qui tient en mémoire.
