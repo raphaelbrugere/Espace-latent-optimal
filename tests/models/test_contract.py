@@ -7,7 +7,7 @@ import pytest
 import torch
 import torch.nn as nn
 
-from latentopt.models import contract
+from latentopt.models import checkpoints, contract, recipe
 from latentopt.models.heads import ConvSegHead, LinearHead, SoftArgmaxDecoder
 from latentopt.models.necks import ConvTrunk, EmbedNorm, FPNNeck
 
@@ -125,10 +125,10 @@ def test_check_backbone_enforces_param_budget(pyramid, monkeypatch):
 def saved(pyramid, tmp_path, recipe_head):
     """Neck et tete d'un meme entrainement, sauvegardes separement."""
     model = recipe_head("fpn", pyramid, 3, channels=8)
-    neck_sha = contract.save_neck(
+    neck_sha = checkpoints.save_neck(
         model.neck, tmp_path / "neck.pt", pyramid, seed=3, config={"x": 1}
     )
-    sha = contract.save_head(
+    sha = checkpoints.save_head(
         model.head, tmp_path / "head.pt", pyramid, model.neck, seed=3, task="toy"
     )
     return model, neck_sha, sha
@@ -148,8 +148,8 @@ def test_neck_and_head_are_saved_separately_with_their_params(pyramid, tmp_path,
 def test_save_and_load_roundtrip(pyramid, tmp_path, recipe_head):
     model, _, _ = saved(pyramid, tmp_path, recipe_head)
     fresh = recipe_head("fpn", pyramid, 3, channels=8)
-    contract.load_neck(fresh.neck, tmp_path / "neck.pt", pyramid)
-    ckpt = contract.load_head(fresh.head, tmp_path / "head.pt", pyramid, fresh.neck)
+    checkpoints.load_neck(fresh.neck, tmp_path / "neck.pt", pyramid)
+    ckpt = checkpoints.load_head(fresh.head, tmp_path / "head.pt", pyramid, fresh.neck)
     assert ckpt["seed"] == 3 and ckpt["task"] == "toy" and "argv" in ckpt
     for k, v in model.state_dict().items():
         assert torch.equal(fresh.state_dict()[k], v)
@@ -162,24 +162,24 @@ def test_loading_refuses_another_backbone(pyramid, tmp_path, recipe_head):
         other.proj.weight.mul_(2)
     fresh = recipe_head("fpn", pyramid, 3, channels=8)
     with pytest.raises(ValueError, match="autre backbone"):
-        contract.load_neck(fresh.neck, tmp_path / "neck.pt", other)
+        checkpoints.load_neck(fresh.neck, tmp_path / "neck.pt", other)
     with pytest.raises(ValueError, match="autre backbone"):
-        contract.load_head(fresh.head, tmp_path / "head.pt", other, fresh.neck)
+        checkpoints.load_head(fresh.head, tmp_path / "head.pt", other, fresh.neck)
 
 
 def test_head_refuses_another_neck(pyramid, tmp_path, recipe_head):
     saved(pyramid, tmp_path, recipe_head)
     fresh = recipe_head("fpn", pyramid, 3, channels=8)  # neck neuf : autres poids
     with pytest.raises(ValueError, match="autre neck"):
-        contract.load_head(fresh.head, tmp_path / "head.pt", pyramid, fresh.neck)
+        checkpoints.load_head(fresh.head, tmp_path / "head.pt", pyramid, fresh.neck)
 
 
 # --- make_neck / make_head ---------------------------------------------------------------
 
 
 def make_pair(make_neck, make_head, backbone, num_classes):
-    neck = contract.make_neck(make_neck, backbone)
-    return neck, contract.make_head(make_head, neck, num_classes)
+    neck = recipe.make_neck(make_neck, backbone)
+    return neck, recipe.make_head(make_head, neck, num_classes)
 
 
 def test_make_neck_and_head_pass_only_requested_arguments(pyramid):
@@ -201,6 +201,6 @@ def test_make_neck_and_head_work_with_hydra_partials(pyramid):
 
 
 def test_make_head_reads_the_neck_output_width(pyramid):
-    neck = contract.make_neck(FPNNeck, pyramid)
+    neck = recipe.make_neck(FPNNeck, pyramid)
     assert neck.out_dim == 64
-    assert contract.make_head(ConvSegHead, neck, 3).conv.in_channels == 64
+    assert recipe.make_head(ConvSegHead, neck, 3).conv.in_channels == 64

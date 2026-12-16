@@ -28,14 +28,8 @@ from latentopt.losses import describe_loss
 from latentopt.models import recipe
 from latentopt.models.backbones.internal import TARGET as INTERNAL_TARGET
 from latentopt.models.backbones.internal import resolve
-from latentopt.models.contract import (
-    BACKBONE_MAX_PARAMS,
-    Downstream,
-    count_params,
-    load_head,
-    load_neck,
-    weights_hash,
-)
+from latentopt.models.checkpoints import load_head, load_neck
+from latentopt.models.contract import BACKBONE_MAX_PARAMS, Downstream, count_params, weights_hash
 
 log = logging.getLogger(__name__)
 

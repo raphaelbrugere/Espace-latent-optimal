@@ -52,7 +52,10 @@ Espace-latent-optimal/
 │   │   └── store/              # lo hub push|pull, lo mlflow sync
 │   ├── config.py               # resolvers Hydra (${project_root:}, noms des dossiers de run)
 │   ├── hub.py                  # dossier d'un backbone (backbone/, downstream/) et son dépôt Hugging Face (docs/HUB.md)
-│   ├── run.py                  # dossier de run commun : config résolue, git, log, sauvegardes, garde-fous, suivi MLflow
+│   ├── run.py                  # dossier de run commun : config résolue, git, log, sauvegardes, garde-fous
+│   ├── hardware.py             # device, précision, torch.compile, gradient checkpointing (choix et diagnostics)
+│   ├── mlflow_names.py         # noms MLflow partagés (base, fichiers joints), importable sans charger MLflow
+│   ├── mlflow_tracking.py      # suivi MLflow d'un run : tags, paramètres, résultats finaux
 │   ├── data/                   # chargement des données (lecture seule, jamais de téléchargement)
 │   │   ├── datasets/           # un fichier par dataset (Imagenette, Flowers-102, Galaxy10, Pets, synthétiques)
 │   │   ├── splits/             # splits figés, un JSON par dataset (commités)
@@ -60,7 +63,8 @@ Espace-latent-optimal/
 │   │   ├── paths.py            # DATA_ROOT, FEATURES_ROOT, MODELS_ROOT
 │   │   └── transforms.py       # transforms du protocole d'évaluation
 │   ├── models/                 # composants des réseaux
-│   │   ├── contract.py         # contrat Backbone / Neck / Head (entrée dans [0, 1], le backbone normalise) : vérifications, empreintes, neck.pt et head.pt
+│   │   ├── contract.py         # contrat Backbone / Neck / Head (entrée dans [0, 1], le backbone normalise) : vérifications, empreintes
+│   │   ├── checkpoints.py      # sauvegarde et chargement de neck.pt et head.pt
 │   │   ├── backbones/          # extracteurs de features
 │   │   │   ├── archs/          # architectures au contrat, poids aléatoires (ViT, ConvNeXt, MobileNetV2)
 │   │   │   ├── external/       # poids externes (DINO…) : téléchargement et chargement dans une archi d'archs/

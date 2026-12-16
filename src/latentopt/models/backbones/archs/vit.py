@@ -22,10 +22,7 @@ from latentopt.models.contract import normalize_input, register_input_norm
 
 
 class TimmViT(nn.Module):
-    """`blocks` : indices (0-based) des blocs dont on expose la carte, nommee `block{i+1}`.
-
-    `forward` renvoie ces cartes (B, C, H/stride, W/stride) plus `embed` (B, embed_dim).
-    """
+    """`blocks` : indices (0-based) des blocs dont on expose la carte, nommee `block{i+1}`."""
 
     def __init__(
         self,
@@ -36,7 +33,12 @@ class TimmViT(nn.Module):
         drop_path_rate: float = 0.0,
         grad_checkpointing: bool = False,
     ) -> None:
+        """Construit le ViT timm."""
+
         super().__init__()
+
+        # num_classes=embed_dim : timm ajoute une projection lineaire vers embed_dim.
+        # embed_dim=None donne 0, donc pas de projection.
         self.vit = timm.create_model(
             arch,
             img_size=img_size,
@@ -44,21 +46,31 @@ class TimmViT(nn.Module):
             drop_path_rate=drop_path_rate,
             dynamic_img_size=True,  # pre-entrainement et taches a des resolutions differentes
         )
+
         self.vit.set_grad_checkpointing(grad_checkpointing)
         register_input_norm(self)  # statistiques ImageNet : celles des poids timm et DINO
 
         self.blocks = list(blocks)
         self.embed_dim = embed_dim or self.vit.num_features
+
+        # Toutes les cartes gardent le stride du patch : c'est ce qui fait l'absence de pyramide
         stride = self.vit.patch_embed.patch_size[0]
         self.feature_info = [
-            {"name": f"block{b + 1}", "channels": self.vit.embed_dim, "stride": stride}
-            for b in self.blocks
+            {"name": f"block{idx + 1}", "channels": self.vit.embed_dim, "stride": stride}
+            for idx in self.blocks
         ]
 
     def forward(self, x: Tensor) -> dict[str, Tensor]:
+        """Renvoie les cartes des blocs lus et `embed` pour un lot (B, 3, H, W) dans [0, 1]."""
+
+        x = normalize_input(self, x)
+
+        # indices : numeros des blocs dont timm renvoie la sortie (0-based, comme `blocks`)
         final, maps = self.vit.forward_intermediates(
-            normalize_input(self, x), indices=self.blocks, intermediates_only=False
+            x, indices=self.blocks, intermediates_only=False
         )
-        out = {f["name"]: m for f, m in zip(self.feature_info, maps, strict=True)}
+
+        out = {info["name"]: feat for info, feat in zip(self.feature_info, maps, strict=True)}
+        # embed : pooling et projection faits par timm dans forward_head
         out["embed"] = self.vit.forward_head(final)
         return out

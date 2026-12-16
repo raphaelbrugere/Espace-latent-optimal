@@ -43,6 +43,8 @@ required-version = "==0.13.7"
 # Python telecharge par uv (version exacte de .python-version), jamais celui du systeme :
 # le DCE fournit 3.12.3, Windows celui installe a la main.
 python-preference = "only-managed"
+# `uv sync` installe aussi le groupe explore (le code des notebooks), pas la CI Lint (`--only-group dev`).
+default-groups = ["dev", "explore"]
 
 # torch depuis l'index PyTorch partout : sur PyPI, la wheel Windows est CPU uniquement.
 # cu132 = CUDA de torch 2.15 (uv.lock) ; drivers du DCE : slurm/README.md.
@@ -51,7 +53,12 @@ name = "pytorch-cu132"
 url = "https://download.pytorch.org/whl/cu132"
 explicit = true
 
+# Membres du depot : le code de projects/data-exploration s'installe en editable (`import explore`).
+[tool.uv.workspace]
+members = ["projects/data-exploration"]
+
 [tool.uv.sources]
+latentopt-explore = { workspace = true }
 torch = { index = "pytorch-cu132" }
 torchvision = { index = "pytorch-cu132" }
 
@@ -60,7 +67,10 @@ dev = [
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
     "ruff>=0.17.3",
-    "umap-learn>=0.6.0",
+]
+# Notebooks de projects/data-exploration : hors de `--only-group dev`, que la CI Lint utilise sans torch.
+explore = [
+    "latentopt-explore",
 ]
 
 [tool.ruff]

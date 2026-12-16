@@ -5,7 +5,7 @@ import json
 import pytest
 from omegaconf import OmegaConf
 
-from latentopt import run
+from latentopt import hardware, mlflow_names, mlflow_tracking, run
 from latentopt.models.contract import count_params, weights_hash
 
 
@@ -107,12 +107,12 @@ def test_unanswerable_question_only_warns(monkeypatch, capsys):
 
 @pytest.fixture
 def gpu_ok(monkeypatch):
-    monkeypatch.setattr(run, "cuda_problem", lambda: None)
+    monkeypatch.setattr(hardware, "cuda_problem", lambda: None)
 
 
 @pytest.fixture
 def gpu_broken(monkeypatch):
-    monkeypatch.setattr(run, "cuda_problem", lambda: "pilote trop ancien")
+    monkeypatch.setattr(hardware, "cuda_problem", lambda: "pilote trop ancien")
 
 
 @pytest.mark.parametrize(
@@ -125,54 +125,54 @@ def gpu_broken(monkeypatch):
     ],
 )
 def test_lightning_settings_mapping(gpu_ok, device, precision, expected):
-    assert run.lightning_settings(device, precision) == expected
+    assert hardware.lightning_settings(device, precision) == expected
 
 
 def test_fp16_on_cpu_is_refused(gpu_broken):
     with pytest.raises(ValueError, match="fp16"):
-        run.lightning_settings("cpu", "fp16")
+        hardware.lightning_settings("cpu", "fp16")
     with pytest.raises(ValueError, match="fp16"):
-        run.lightning_settings("auto", "fp16")
+        hardware.lightning_settings("auto", "fp16")
 
 
 def test_bf16_needs_an_ampere_gpu(gpu_ok, monkeypatch):
     monkeypatch.setattr("torch.cuda.get_device_name", lambda i: "NVIDIA GeForce RTX 2080 Ti")
     monkeypatch.setattr("torch.cuda.get_device_capability", lambda i: (7, 5))
     with pytest.raises(RuntimeError, match="RTX 2080 Ti .sm_75. sans bf16 materiel"):
-        run.lightning_settings("cuda", "bf16")
+        hardware.lightning_settings("cuda", "bf16")
     monkeypatch.setattr("torch.cuda.get_device_capability", lambda i: (8, 6))  # RTX 3080/3090
-    assert run.lightning_settings("cuda", "bf16")["precision"] == "bf16-mixed"
+    assert hardware.lightning_settings("cuda", "bf16")["precision"] == "bf16-mixed"
 
 
 def test_bf16_on_cpu_does_not_query_the_gpu(gpu_broken, monkeypatch):
-    monkeypatch.setattr(run, "bf16_problem", lambda: pytest.fail("GPU interroge"))
-    assert run.lightning_settings("cpu", "bf16")["accelerator"] == "cpu"
+    monkeypatch.setattr(hardware, "bf16_problem", lambda: pytest.fail("GPU interroge"))
+    assert hardware.lightning_settings("cpu", "bf16")["accelerator"] == "cpu"
 
 
 # --- resolve_device ----------------------------------------------------------------------
 
 
 def test_cpu_never_touches_the_gpu(monkeypatch):
-    monkeypatch.setattr(run, "cuda_problem", lambda: pytest.fail("GPU interroge"))
-    assert run.resolve_device("cpu") == "cpu"
+    monkeypatch.setattr(hardware, "cuda_problem", lambda: pytest.fail("GPU interroge"))
+    assert hardware.resolve_device("cpu") == "cpu"
 
 
 def test_auto_uses_the_gpu_only_if_usable(monkeypatch):
-    monkeypatch.setattr(run, "cuda_problem", lambda: None)
-    assert run.resolve_device("auto") == "cuda"
-    monkeypatch.setattr(run, "cuda_problem", lambda: "pilote trop ancien")
-    assert run.resolve_device("auto") == "cpu"
+    monkeypatch.setattr(hardware, "cuda_problem", lambda: None)
+    assert hardware.resolve_device("auto") == "cuda"
+    monkeypatch.setattr(hardware, "cuda_problem", lambda: "pilote trop ancien")
+    assert hardware.resolve_device("auto") == "cpu"
 
 
 def test_cuda_with_unusable_gpu_is_refused(gpu_broken):
     with pytest.raises(RuntimeError, match="pilote trop ancien"):
-        run.resolve_device("cuda")
+        hardware.resolve_device("cuda")
 
 
 @pytest.mark.parametrize("bad", [("tpu", "fp32"), ("cpu", "fp8")])
 def test_unknown_device_or_precision_fails(bad):
     with pytest.raises(ValueError, match="recu"):
-        run.lightning_settings(*bad)
+        hardware.lightning_settings(*bad)
 
 
 # --- resolve_compile ---------------------------------------------------------------------
@@ -180,39 +180,39 @@ def test_unknown_device_or_precision_fails(bad):
 
 def test_compile_auto_follows_triton_on_gpu(monkeypatch):
     monkeypatch.setattr("torch.utils._triton.has_triton", lambda: True)
-    assert run.resolve_compile("auto", "gpu") is True
+    assert hardware.resolve_compile("auto", "gpu") is True
     monkeypatch.setattr("torch.utils._triton.has_triton", lambda: False)
-    assert run.resolve_compile("auto", "gpu") is False
+    assert hardware.resolve_compile("auto", "gpu") is False
 
 
 def test_compile_auto_is_eager_on_cpu_and_false_never_compiles():
-    assert run.resolve_compile("auto", "cpu") is False
-    assert run.resolve_compile(False, "gpu") is False
+    assert hardware.resolve_compile("auto", "cpu") is False
+    assert hardware.resolve_compile(False, "gpu") is False
 
 
 def test_compile_true_without_triton_is_refused(monkeypatch):
     monkeypatch.setattr("torch.utils._triton.has_triton", lambda: False)
     with pytest.raises(RuntimeError, match="Triton"):
-        run.resolve_compile(True, "gpu")
+        hardware.resolve_compile(True, "gpu")
     with pytest.raises(RuntimeError, match="CPU"):
-        run.resolve_compile(True, "cpu")
+        hardware.resolve_compile(True, "cpu")
 
 
 def test_compile_needs_a_c_compiler_outside_windows(monkeypatch):
     monkeypatch.setattr("torch.utils._triton.has_triton", lambda: True)
     monkeypatch.setattr(run.sys, "platform", "linux")
-    monkeypatch.setattr(run.shutil, "which", lambda name: None)
+    monkeypatch.setattr(hardware.shutil, "which", lambda name: None)
     monkeypatch.delenv("CC", raising=False)
-    assert run.resolve_compile("auto", "gpu") is False
+    assert hardware.resolve_compile("auto", "gpu") is False
     with pytest.raises(RuntimeError, match="compilateur C"):
-        run.resolve_compile(True, "gpu")
+        hardware.resolve_compile(True, "gpu")
     monkeypatch.setenv("CC", "/opt/cc")
-    assert run.resolve_compile(True, "gpu") is True
+    assert hardware.resolve_compile(True, "gpu") is True
 
 
 def test_unknown_compile_mode_fails():
     with pytest.raises(ValueError):
-        run.resolve_compile("yes", "gpu")
+        hardware.resolve_compile("yes", "gpu")
 
 
 # --- resolve_grad_checkpointing ----------------------------------------------------------
@@ -221,17 +221,17 @@ def test_unknown_compile_mode_fails():
 # RTX 3080, RTX 5080, RTX 3090
 @pytest.mark.parametrize("gb,expected", [(10.7, True), (17.1, True), (25.4, False)])
 def test_grad_checkpointing_auto_follows_gpu_memory(monkeypatch, gb, expected):
-    monkeypatch.setattr(run, "gpu_memory_gb", lambda: gb)
-    assert run.resolve_grad_checkpointing("auto", "gpu") is expected
+    monkeypatch.setattr(hardware, "gpu_memory_gb", lambda: gb)
+    assert hardware.resolve_grad_checkpointing("auto", "gpu") is expected
 
 
 def test_grad_checkpointing_explicit_or_on_cpu_ignores_the_gpu(monkeypatch):
-    monkeypatch.setattr(run, "gpu_memory_gb", lambda: pytest.fail("GPU interroge"))
-    assert run.resolve_grad_checkpointing("auto", "cpu") is False
-    assert run.resolve_grad_checkpointing(True, "gpu") is True
-    assert run.resolve_grad_checkpointing(False, "gpu") is False
+    monkeypatch.setattr(hardware, "gpu_memory_gb", lambda: pytest.fail("GPU interroge"))
+    assert hardware.resolve_grad_checkpointing("auto", "cpu") is False
+    assert hardware.resolve_grad_checkpointing(True, "gpu") is True
+    assert hardware.resolve_grad_checkpointing(False, "gpu") is False
     with pytest.raises(ValueError):
-        run.resolve_grad_checkpointing("yes", "gpu")
+        hardware.resolve_grad_checkpointing("yes", "gpu")
 
 
 # --- git_info / prepare / save_backbone ---------------------------------------------------
@@ -324,7 +324,7 @@ def run_dir_of(tmp_path, *parts):
 def only_run(run_dir):
     import mlflow
 
-    client = mlflow.MlflowClient("sqlite:///" + (run_dir / run.MLFLOW_DB).as_posix())
+    client = mlflow.MlflowClient("sqlite:///" + (run_dir / mlflow_names.MLFLOW_DB).as_posix())
     (exp,) = [e for e in client.search_experiments() if e.name != "Default"]
     (r,) = client.search_runs([exp.experiment_id])
     return client, exp, r
@@ -332,28 +332,30 @@ def only_run(run_dir):
 
 def test_mlflow_disabled(tmp_path):
     cfg = mlflow_cfg(tmp_path, enabled=False)
-    assert run.mlflow_uri(cfg, tmp_path) is None
-    assert run.mlflow_logger(cfg, "pretrain", tmp_path / "r", CLEAN) is None
-    run.mlflow_finish(None, {"x": 1})  # sans effet
+    assert mlflow_tracking.mlflow_uri(cfg, tmp_path) is None
+    assert mlflow_tracking.mlflow_logger(cfg, "pretrain", tmp_path / "r", CLEAN) is None
+    mlflow_tracking.mlflow_finish(None, {"x": 1})  # sans effet
 
 
 def test_mlflow_uses_one_database_per_run(tmp_path):
     a, b = tmp_path / "a", tmp_path / "b"
     cfg = mlflow_cfg(tmp_path)
-    assert run.mlflow_uri(cfg, a) == "sqlite:///" + (a.resolve() / "mlflow.db").as_posix()
-    assert run.mlflow_uri(cfg, a) != run.mlflow_uri(cfg, b)
+    assert (
+        mlflow_tracking.mlflow_uri(cfg, a) == "sqlite:///" + (a.resolve() / "mlflow.db").as_posix()
+    )
+    assert mlflow_tracking.mlflow_uri(cfg, a) != mlflow_tracking.mlflow_uri(cfg, b)
 
 
 def test_mlflow_env_uri_takes_precedence(tmp_path, monkeypatch):
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://serveur:5000")
-    assert run.mlflow_uri(mlflow_cfg(tmp_path), tmp_path) == "http://serveur:5000"
+    assert mlflow_tracking.mlflow_uri(mlflow_cfg(tmp_path), tmp_path) == "http://serveur:5000"
 
 
 def test_mlflow_env_uri_beats_disabled_with_warning(tmp_path, monkeypatch, caplog):
     """env.mlflow=false ne coupe pas le suivi vers le serveur, mais le dit."""
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://serveur:5000")
     with caplog.at_level("WARNING", logger=run.__name__):
-        uri = run.mlflow_uri(mlflow_cfg(tmp_path, enabled=False), tmp_path)
+        uri = mlflow_tracking.mlflow_uri(mlflow_cfg(tmp_path, enabled=False), tmp_path)
     assert uri == "http://serveur:5000"
     assert "env.mlflow=false ignore" in caplog.text
     assert "http://serveur:5000" in caplog.text
@@ -362,7 +364,7 @@ def test_mlflow_env_uri_beats_disabled_with_warning(tmp_path, monkeypatch, caplo
 def test_mlflow_env_uri_no_warning_when_enabled(tmp_path, monkeypatch, caplog):
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "http://serveur:5000")
     with caplog.at_level("WARNING", logger=run.__name__):
-        run.mlflow_uri(mlflow_cfg(tmp_path), tmp_path)
+        mlflow_tracking.mlflow_uri(mlflow_cfg(tmp_path), tmp_path)
     assert "env.mlflow=false" not in caplog.text
 
 
@@ -376,7 +378,7 @@ def test_mlflow_records_config_git_and_results(tmp_path, monkeypatch):
     )
     lineage = {"uv_lock_sha256": "11" * 32, "splits_sha256": {"imagenette": "22" * 32}}
     git = {**DIRTY, "lineage": lineage}
-    logger = run.mlflow_logger(mlflow_cfg(tmp_path), "train", run_dir, git)
+    logger = mlflow_tracking.mlflow_logger(mlflow_cfg(tmp_path), "train", run_dir, git)
     logger.log_metrics({"train/loss": 1.0}, step=0)
     logger.log_metrics({"train/loss": 0.5}, step=1)
     results = {
@@ -386,7 +388,7 @@ def test_mlflow_records_config_git_and_results(tmp_path, monkeypatch):
         "head_params": 1000,
         "changed": ["a", "b"],
     }
-    run.mlflow_finish(logger, results)
+    mlflow_tracking.mlflow_finish(logger, results)
     logger.finalize("success")
 
     assert (run_dir / "mlflow.db").exists()
@@ -410,13 +412,13 @@ def test_mlflow_records_config_git_and_results(tmp_path, monkeypatch):
 
 def test_mlflow_run_name_falls_back_outside_results_root(tmp_path):
     run_dir = tmp_path / "ailleurs" / "2026-01-01"
-    run.mlflow_logger(mlflow_cfg(tmp_path), "eval", run_dir, CLEAN).finalize("success")
+    mlflow_tracking.mlflow_logger(mlflow_cfg(tmp_path), "eval", run_dir, CLEAN).finalize("success")
     assert only_run(run_dir)[2].info.run_name == "2026-01-01"
 
 
 def test_mlflow_marks_crashed_runs_as_failed(tmp_path):
     run_dir = run_dir_of(tmp_path, "pretrain", "exp", "d")
-    logger = run.mlflow_logger(mlflow_cfg(tmp_path), "pretrain", run_dir, CLEAN)
+    logger = mlflow_tracking.mlflow_logger(mlflow_cfg(tmp_path), "pretrain", run_dir, CLEAN)
     logger.finalize("failed")  # ce que fait Lightning quand fit() leve une exception
     assert only_run(run_dir)[2].info.status == "FAILED"
 
@@ -429,7 +431,7 @@ def test_successive_runs_in_one_process_keep_their_own_database(tmp_path):
     cfg = mlflow_cfg(tmp_path)
     dirs = [run_dir_of(tmp_path, "train", "exp", t, "d") for t in ("cls", "seg", "det")]
     for d in dirs:
-        run.mlflow_logger(cfg, "train", d, CLEAN).finalize("success")
+        mlflow_tracking.mlflow_logger(cfg, "train", d, CLEAN).finalize("success")
         assert "MLFLOW_TRACKING_URI" not in os.environ
     for d in dirs:
         assert only_run(d)[2].info.run_name == f"train/exp/{d.parent.name}/d"  # un run par base
@@ -441,7 +443,9 @@ def test_user_tracking_uri_is_preserved(tmp_path, monkeypatch):
     db = tmp_path / "serveur.db"
     monkeypatch.setenv("MLFLOW_TRACKING_URI", "sqlite:///" + db.as_posix())
     run_dir = run_dir_of(tmp_path, "pretrain", "exp", "d")
-    run.mlflow_logger(mlflow_cfg(tmp_path), "pretrain", run_dir, CLEAN).finalize("success")
+    mlflow_tracking.mlflow_logger(mlflow_cfg(tmp_path), "pretrain", run_dir, CLEAN).finalize(
+        "success"
+    )
     assert os.environ["MLFLOW_TRACKING_URI"] == "sqlite:///" + db.as_posix()
     assert db.exists() and not (run_dir / "mlflow.db").exists()
 
@@ -452,7 +456,9 @@ DS = "pets_seg-fpn-conv_seg-20261117_090000"
 def test_mlflow_run_name_is_the_run_folder_and_name_parts_become_tags(tmp_path):
     cfg = mlflow_cfg(tmp_path)
     pre = run_dir_of(tmp_path, BB, "backbone")
-    run.mlflow_logger(cfg, "pretrain", pre, {**CLEAN, "author": "rapha"}).finalize("success")
+    mlflow_tracking.mlflow_logger(cfg, "pretrain", pre, {**CLEAN, "author": "rapha"}).finalize(
+        "success"
+    )
     r = only_run(pre)[2]
     assert r.info.run_name == f"{BB}/backbone"
     tags = r.data.tags
@@ -462,7 +468,7 @@ def test_mlflow_run_name_is_the_run_folder_and_name_parts_become_tags(tmp_path):
     assert "task" not in tags
 
     trained = run_dir_of(tmp_path, BB, "downstream", DS)
-    run.mlflow_logger(cfg, "train", trained, CLEAN).finalize("success")
+    mlflow_tracking.mlflow_logger(cfg, "train", trained, CLEAN).finalize("success")
     tags = only_run(trained)[2].data.tags
     assert only_run(trained)[2].info.run_name == f"{BB}/downstream/{DS}"
     assert (tags["task"], tags["neck"], tags["head"]) == ("pets_seg", "fpn", "conv_seg")
@@ -475,12 +481,12 @@ def test_mlflow_eval_has_its_own_database_tagged_like_its_training(tmp_path):
     modifiee, et le tag `downstream` relie les deux."""
     cfg = mlflow_cfg(tmp_path)
     trained = run_dir_of(tmp_path, BB, "downstream", DS)
-    run.mlflow_logger(cfg, "train", trained, CLEAN).finalize("success")
-    before = (trained / run.MLFLOW_DB).read_bytes()
+    mlflow_tracking.mlflow_logger(cfg, "train", trained, CLEAN).finalize("success")
+    before = (trained / mlflow_names.MLFLOW_DB).read_bytes()
     cfg.split = "test"
     eval_dir = run_dir_of(tmp_path, BB, "downstream", DS, "eval", "test-20261118_100000")
-    run.mlflow_logger(cfg, "eval", eval_dir, CLEAN).finalize("success")
-    assert (trained / run.MLFLOW_DB).read_bytes() == before
+    mlflow_tracking.mlflow_logger(cfg, "eval", eval_dir, CLEAN).finalize("success")
+    assert (trained / mlflow_names.MLFLOW_DB).read_bytes() == before
     _, exp, r = only_run(eval_dir)
     assert exp.name == "eval/exp"
     assert r.info.run_name == f"{BB}/downstream/{DS}/eval/test-20261118_100000"
@@ -539,8 +545,8 @@ def test_results_without_resume_still_make_a_card_and_mlflow_run(tmp_path):
     res = {"epochs": 1, "steps": 3, "backbone_sha256": "ab" * 32, "resumed_from": None}
     hub.write_card(part, res)
     assert (part / hub.CARD).exists()
-    logger = run.mlflow_logger(mlflow_cfg(tmp_path), "pretrain", part, CLEAN)
-    run.mlflow_finish(logger, {**res, "resumed_from": None})
+    logger = mlflow_tracking.mlflow_logger(mlflow_cfg(tmp_path), "pretrain", part, CLEAN)
+    mlflow_tracking.mlflow_finish(logger, {**res, "resumed_from": None})
     logger.finalize("success")
     _, _, r = only_run(part)
     assert "results/resumed_from" not in r.data.tags and r.data.metrics["results/epochs"] == 1

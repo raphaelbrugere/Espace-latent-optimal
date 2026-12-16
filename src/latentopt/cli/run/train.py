@@ -30,7 +30,7 @@ from lightning.pytorch.loggers import CSVLogger
 from omegaconf import DictConfig, OmegaConf, open_dict
 from torch.utils.data import DataLoader
 
-from latentopt import hub, run
+from latentopt import hardware, hub, mlflow_tracking, run
 from latentopt.config import CONFIGS_DIR, register_resolvers
 from latentopt.evaluation.features import CachedFeatures, FeatureStore, collate
 from latentopt.evaluation.metrics import describe
@@ -38,13 +38,8 @@ from latentopt.evaluation.tasks import Task, get_task
 from latentopt.losses import describe_loss
 from latentopt.methods.frozen import RECIPE, FrozenBackboneModule
 from latentopt.models import recipe
-from latentopt.models.contract import (
-    count_params,
-    load_neck,
-    save_head,
-    save_neck,
-    weights_hash,
-)
+from latentopt.models.checkpoints import load_neck, save_head, save_neck
+from latentopt.models.contract import count_params, weights_hash
 
 register_resolvers()
 log = logging.getLogger("train")
@@ -85,7 +80,7 @@ def cached_datasets(
 ) -> tuple[CachedFeatures, CachedFeatures]:
     """Features train (une entree par version de l'augmentation) et val, extraites ou relues."""
     # Device d'extraction : GPU si la config et la machine le permettent
-    use_cuda = run.resolve_device(cfg.env.device) == "cuda"
+    use_cuda = hardware.resolve_device(cfg.env.device) == "cuda"
 
     # Store : garde le backbone, le device et le dossier de cache (lie aux poids du backbone)
     store = FeatureStore(
@@ -179,8 +174,8 @@ def main(cfg: DictConfig) -> None:
             cfg.neck_from = neck_dir(str(cfg.neck_from), run_dir).as_posix()
     fill_defaults(cfg)
     git = run.prepare(cfg, run_dir)
-    settings = run.lightning_settings(cfg.env.device, cfg.precision)
-    mlflow = run.mlflow_logger(cfg, "train", run_dir, git)
+    settings = hardware.lightning_settings(cfg.env.device, cfg.precision)
+    mlflow = mlflow_tracking.mlflow_logger(cfg, "train", run_dir, git)
 
     # Modele, donnees et resume des parametres
     module, train, val = build(cfg)
@@ -298,7 +293,7 @@ def main(cfg: DictConfig) -> None:
 
     # Marque le run termine (hub.parts)
     run.write_results(run_dir, results)
-    run.mlflow_finish(mlflow, results)
+    mlflow_tracking.mlflow_finish(mlflow, results)
     log.info(
         "%s : val %s = %.4f",
         task.name,

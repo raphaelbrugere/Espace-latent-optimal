@@ -15,7 +15,7 @@ import hydra
 import torch
 from omegaconf import DictConfig
 
-from latentopt import hub, run
+from latentopt import hardware, hub, mlflow_tracking, run
 from latentopt.config import CONFIGS_DIR, register_resolvers
 from latentopt.evaluation.evaluate import evaluate_downstream, write
 
@@ -34,10 +34,10 @@ def main(cfg: DictConfig) -> None:
     run.quiet_libraries()
     run.check_launch(cfg, run.git_info(), check_dirty=False)
     # Validation seule : le resultat est ignore, pas de Trainer ici
-    run.lightning_settings(cfg.env.device, cfg.precision)
+    hardware.lightning_settings(cfg.env.device, cfg.precision)
 
     # Calcul des scores de chaque downstream
-    use_cuda = run.resolve_device(cfg.env.device) == "cuda"
+    use_cuda = hardware.resolve_device(cfg.env.device) == "cuda"
     results = evaluate_downstream(
         list(cfg.downstream),
         split=cfg.split,
@@ -52,8 +52,8 @@ def main(cfg: DictConfig) -> None:
     for trained, entry in results.items():
         eval_dir = trained / hub.EVAL / hub.eval_name(cfg.split, hub.stamp())
         git = run.prepare(cfg, eval_dir, check_dirty=False)
-        mlflow = run.mlflow_logger(cfg, "eval", eval_dir, git)
-        run.mlflow_finish(mlflow, entry)
+        mlflow = mlflow_tracking.mlflow_logger(cfg, "eval", eval_dir, git)
+        mlflow_tracking.mlflow_finish(mlflow, entry)
         if mlflow is not None:
             mlflow.finalize("success")  # pas de Trainer pour le faire
 

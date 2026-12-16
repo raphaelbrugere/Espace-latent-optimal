@@ -22,7 +22,7 @@ from lightning.pytorch.loggers import CSVLogger
 from omegaconf import DictConfig, OmegaConf
 from torch.utils.data import DataLoader
 
-from latentopt import run
+from latentopt import hardware, mlflow_tracking, run
 from latentopt.config import CONFIGS_DIR, register_resolvers
 from latentopt.data.datasets.base import Subset
 from latentopt.evaluation.tasks import get_task
@@ -46,7 +46,7 @@ def views_transform(cfg: DictConfig) -> MultiViewTransform:
 
 def build(cfg: DictConfig) -> tuple[LeJEPAModule, DataLoader, DataLoader | None]:
     """Config -> module Lightning et DataLoaders ; aucun entrainement (le sondage du GPU de
-    run.resolve_device est mis en cache)."""
+    hardware.resolve_device est mis en cache)."""
     m = cfg.method
     workers = cfg.env.num_workers
 
@@ -62,7 +62,7 @@ def build(cfg: DictConfig) -> tuple[LeJEPAModule, DataLoader, DataLoader | None]
         persistent_workers=workers > 0,
         # Copie vers le GPU asynchrone ; ~100 Mo par pas (25 en uint8, env.augment_on_gpu),
         # seul DataLoader ou cela compte
-        pin_memory=run.resolve_device(cfg.env.device) == "cuda",
+        pin_memory=hardware.resolve_device(cfg.env.device) == "cuda",
     )
     # Validation : sonde en ligne, absente si le pool n'a pas de tache de classification.
     # Non persistant, a garder : recreer les workers a chaque epoch tire un nombre aleatoire
@@ -95,15 +95,15 @@ def main(cfg: DictConfig) -> None:
     ckpt = run.resume_checkpoint(cfg.resume)  # avant tout calcul : chemin faux = arret
     run_dir = Path(HydraConfig.get().runtime.output_dir)
     git = run.prepare(cfg, run_dir)
-    settings = run.lightning_settings(cfg.env.device, cfg.method.precision)
+    settings = hardware.lightning_settings(cfg.env.device, cfg.method.precision)
     run.apply_grad_checkpointing(cfg, settings["accelerator"])  # auto : resolu sur le noeud
     run.write_config(cfg, run_dir)  # config.yaml : la valeur utilisee, lue par internal.load
-    mlflow = run.mlflow_logger(cfg, "pretrain", run_dir, git)
+    mlflow = mlflow_tracking.mlflow_logger(cfg, "pretrain", run_dir, git)
     L.seed_everything(cfg.seed, workers=False)  # torch, random, numpy ; workers seedes par torch
 
     # Modele, donnees et compilation
     module, train, val = build(cfg)
-    compiled = run.resolve_compile(cfg.env.compile, settings["accelerator"])
+    compiled = hardware.resolve_compile(cfg.env.compile, settings["accelerator"])
     if compiled:
         os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")  # defaut actuel, sans avertissement
         module.model.backbone.compile()  # en place : state_dict inchange (backbone.pt, last.ckpt)
@@ -157,7 +157,7 @@ def main(cfg: DictConfig) -> None:
         # Empreinte des augmentations (data/transforms.py), comme `pipelines` de lo train
         pipelines={"pretrain": views_transform(cfg).fingerprint()},
     )
-    run.mlflow_finish(mlflow, payload)
+    mlflow_tracking.mlflow_finish(mlflow, payload)
 
 
 if __name__ == "__main__":

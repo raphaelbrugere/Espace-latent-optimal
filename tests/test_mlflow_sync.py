@@ -8,7 +8,7 @@ import mlflow
 import pytest
 from omegaconf import OmegaConf
 
-from latentopt import run
+from latentopt import mlflow_names, mlflow_tracking
 from latentopt.cli.store import mlflow_sync
 from latentopt.data.paths import PROJECT_ROOT
 
@@ -26,13 +26,13 @@ def make_run(results, stage, exp, name, status="success", losses=(1.0, 0.5, 0.25
     )
     run_dir = results / stage / exp / name
     run_dir.mkdir(parents=True)
-    for f in run.MLFLOW_ARTIFACTS:
+    for f in mlflow_names.MLFLOW_ARTIFACTS:
         (run_dir / f).write_text(f"{f} de {name}", encoding="utf-8")
     (run_dir / "backbone.pt").write_bytes(b"poids")
-    logger = run.mlflow_logger(cfg, stage, run_dir, GIT)
+    logger = mlflow_tracking.mlflow_logger(cfg, stage, run_dir, GIT)
     for step, loss in enumerate(losses):
         logger.log_metrics({"train/loss": loss}, step=step)
-    run.mlflow_finish(logger, {"backbone_sha256": "ab" * 32, "score": 0.7})
+    mlflow_tracking.mlflow_finish(logger, {"backbone_sha256": "ab" * 32, "score": 0.7})
     if status is not None:
         logger.finalize(status)
     return run_dir
@@ -71,7 +71,7 @@ def test_sync_copies_runs_faithfully(results):
     assert [(m.step, m.value) for m in history] == [(0, 1.0), (1, 0.5), (2, 0.25)]
     assert r.data.metrics["results/score"] == 0.7
     files = sorted(a.path for a in client.list_artifacts(r.info.run_id))
-    assert files == sorted(run.MLFLOW_ARTIFACTS)  # jamais les poids
+    assert files == sorted(mlflow_names.MLFLOW_ARTIFACTS)  # jamais les poids
     local = client.download_artifacts(r.info.run_id, "results.json")
     assert open(local, encoding="utf-8").read() == "results.json de 2026-01-01"
 

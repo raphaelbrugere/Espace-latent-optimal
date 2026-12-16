@@ -30,24 +30,45 @@ from typing import Any, NamedTuple
 
 from latentopt.data.paths import PROJECT_ROOT
 
-ORG = "Espace-latent-optimal"
-STAMP = "%Y%m%d_%H%M%S"
-MAX_REPO_NAME = 96  # limite du Hub pour le nom (l'organisation a la sienne)
-NONE = "none"  # partie inconnue : backbone externe ou aleatoire sans backbone_data/method
+# --- Identite du depot et formats ---------------------------------------------------------
 
+# Organisation Hub qui heberge les depots de backbone
+ORG = "Espace-latent-optimal"
+# Format de la date dans les noms de dossiers (AAAAMMJJ_HHMMSS)
+STAMP = "%Y%m%d_%H%M%S"
+# Limite de longueur du nom de depot sur le Hub
+MAX_REPO_NAME = 96
+# Valeur d'une partie de nom inconnue (backbone externe ou aleatoire, sans donnees ni methode)
+NONE = "none"
+
+# --- Noms des parties d'un run ------------------------------------------------------------
+
+# Noms des dossiers : backbone/, downstream/ et eval/
 BACKBONE, DOWNSTREAM, EVAL = "backbone", "downstream", "eval"
-INTERNAL_BACKBONE = "internal"  # configs/backbone/internal.yaml ; son parametre : backbone.name
+# Backbone d'un run de pre-entrainement : configs/backbone/internal.yaml (backbone.name)
+INTERNAL_BACKBONE = "internal"
+# Fiche README.md d'un dossier : exclue de files(), ajoutee a part par plan()
 CARD = "README.md"
-# Fichiers qui font d'un dossier une partie terminee (results.json : ecrit en dernier)
+
+# --- Fichiers qui terminent une partie ----------------------------------------------------
+
+# Un dossier est une partie terminee quand ces fichiers y sont ; results.json est ecrit en dernier
 BACKBONE_FILES = ("backbone.pt", "config.yaml", "results.json")
 DOWNSTREAM_FILES = ("head.pt", "config.yaml", "results.json")
 EVAL_FILES = ("results.json",)
-# Jamais publies : reprise sur le DCE (checkpoints), artefacts MLflow, Slurm, cache du Hub.
+
+# --- Fichiers jamais publies --------------------------------------------------------------
+
+# Reprise sur le DCE (checkpoints), artefacts MLflow, Slurm et cache du Hub : restent en local.
 # mlflow.db est publie : `lo mlflow sync` le relit sur le Hub pour la base d'equipe.
 EXCLUDED_DIRS = {"checkpoints", "mlartifacts", ".submitit", ".cache"}
 
+# --- Expressions regulieres ---------------------------------------------------------------
+
+# Une partie de nom : lettres, chiffres, "_" et "."
 _PART = re.compile(r"[A-Za-z0-9_.]+")
-_DATE = re.compile(r"\d{8}_\d{6}(_\d+)?")  # _<n> : job n > 0 d'un balayage
+# Date AAAAMMJJ_HHMMSS, avec un suffixe _<n> pour le job n > 0 d'un balayage
+_DATE = re.compile(r"\d{8}_\d{6}(_\d+)?")
 
 
 class Name(NamedTuple):
@@ -81,8 +102,10 @@ class EvalName(NamedTuple):
 def normalize(part: str) -> str:
     """Une partie de nom : " - " et espaces deviennent " _ " ; autres caracteres refuses."""
     out = re.sub(r"[-\s]+", "_", str(part).strip())
+
     if not _PART.fullmatch(out) or ".." in out:
         raise ValueError(f"partie de nom invalide : {part!r} (lettres, chiffres, _ et .)")
+
     return out
 
 
@@ -107,12 +130,16 @@ def _given(value: Any) -> bool:
 def _split(name: str, n: int, form: str) -> list[str]:
     """Decoupe un nom en `n` parties separees par des tirets."""
     parts = name.split("-")
+
     if len(parts) != n:
         raise ValueError(f"{name!r} : attendu {form}")
+
     for p in parts:
         normalize(p)  # leve si la partie contient un caractere interdit
+
     if not _DATE.fullmatch(parts[-1]):
         raise ValueError(f"{name!r} : date {parts[-1]!r} au format AAAAMMJJ_HHMMSS attendue")
+
     return parts
 
 
@@ -172,6 +199,7 @@ def run_root(path: str | Path) -> Path:
     backbone. Un dossier de downstream/ a aussi 4 parties : jamais pris pour un backbone."""
     path = Path(path)
     for p in (path, *path.parents):
+        # Un dossier sous downstream/ a aussi 4 parties : on le saute pour trouver le backbone
         if p.parent.name != DOWNSTREAM and parse_or_none(p.name):
             return p
     raise ValueError(f"{path} n'est pas dans un dossier <donnees>-<archi>-<methode>-<date>")
