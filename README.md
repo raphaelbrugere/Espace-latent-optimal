@@ -68,7 +68,7 @@ Espace-latent-optimal/
 │   │   ├── necks/              # du dict du backbone à ce que lit la tête : EmbedNorm, FPNNeck, ConvTrunk
 │   │   ├── heads/              # têtes : LinearHead, ConvSegHead, SoftArgmaxDecoder
 │   │   └── recipe.py           # configs nommées des necks et des têtes (configs/neck/, configs/head/)
-│   ├── methods/                # procédures d'entraînement Lightning : LeJEPA, tête sur backbone gelé
+│   ├── methods/                # procédures d'entraînement Lightning : LeJEPA, DINO, tête sur backbone gelé
 │   ├── losses/                 # fonctions de perte : SIGReg, segmentation, détection
 │   └── evaluation/             # registre des tâches, métriques, cache de features, évaluation
 │
@@ -81,7 +81,7 @@ Espace-latent-optimal/
 │   ├── task/                   # une tâche : neck, tête et epochs de sa baseline
 │   ├── neck/                   # necks : embed_norm, fpn, conv_trunk et leurs hyperparamètres
 │   ├── head/                   # têtes : linear, conv_seg, soft_argmax
-│   ├── method/                 # lejepa
+│   ├── method/                 # lejepa, dino
 │   └── experiment/             # une config complète par expérience, dont smoke et smoke_train
 │
 ├── slurm/                      # tout ce qui est propre au DCE et à Slurm, et rien d'autre

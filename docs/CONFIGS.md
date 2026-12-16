@@ -20,7 +20,7 @@ Règle, vérifiée par `tests/test_configs.py` :
 
 | Fichier | Commande | Groupes choisis | Clés propres |
 |---|---|---|---|
-| `pretrain.yaml` | `lo pretrain` | `backbone` (obligatoire), `method` (`lejepa`), `data` (`imagenette`), `env` (`local`), `launcher`, `experiment` | `seed`, `experiment_name`, `resume`, `trainer.*` |
+| `pretrain.yaml` | `lo pretrain` | `backbone` (obligatoire), `method` (`lejepa`, `dino`), `data` (`imagenette`), `env` (`local`), `launcher`, `experiment` | `seed`, `experiment_name`, `resume`, `trainer.*` |
 | `train.yaml` | `lo train` | `backbone` et `task` (obligatoires), `neck` et `head` (ceux de la tâche, écrits par `task/`), `env`, `launcher`, `experiment` | `experiment_name`, `neck_from`, `seed`, `epochs`, `max_steps_per_epoch`, `batch_size`, `precision`, `optimizer.*`, `cache_features`, `backbone_run`, `backbone_data`, `backbone_method`, `resume`, `trainer.*` |
 | `eval.yaml` | `lo eval` | `env`, `launcher` | `downstream` (obligatoire), `split`, `cache_features`, `precision`, `batch_size`, `experiment_name` |
 
@@ -58,6 +58,21 @@ drop_path_rate: 0.1
 | `epochs`, `batch_size`, `warmup_epochs`, `max_steps_per_epoch` | durée et taille des pas |
 | `precision` | `fp16`, `bf16` ou `fp32` |
 | `optimizer.*` | `lr`, `weight_decay`, `betas`, `warmup_start_factor`, `eta_min`, et ceux de la sonde (`probe_lr`, `probe_weight_decay`) |
+| `module` | enveloppe Lightning de la méthode (`LeJEPAModule`, `DINOModule`) |
+
+`dino.yaml` (`method=dino`) garde les mêmes vues, `batch_size` et `epochs`. Ses clés propres :
+
+| Clé (`dino.yaml`) | Rôle |
+|---|---|
+| `model.out_dim`, `model.hidden_dim`, `model.bottleneck_dim` | tête de projection : nombre de prototypes, largeur des couches cachées, dimension avant les prototypes |
+| `model.teacher_views` | nombre de vues données au teacher (les premières) ; le student les voit toutes |
+| `model.criterion` | `DINOLoss` : `student_temp`, `teacher_temp`, `center_momentum` |
+| `module.momentum_teacher` | momentum de l'EMA du teacher au premier pas, croissant jusqu'à 1 |
+| `module.clip_grad`, `module.freeze_last_layer` | norme maximale du gradient de chaque paramètre ; nombre d'epochs où les prototypes sont figés |
+| `optimizer.weight_decay_end` | `weight_decay` en fin d'entraînement |
+
+Suivi d'un collapse (`metrics.csv`, MLflow) : `train/teacher_entropy` proche de 0 ou de ln(`out_dim`), ou
+`train/embed_std` proche de 0.
 
 ## `data/` : le pool de pré-entraînement
 
@@ -164,5 +179,6 @@ Un fichier qui fixe les groupes (`override /data: …`) et surcharge les clés d
 |---|---|
 | `vit_lejepa_imagenette.yaml` | baseline, référence de toutes les expériences (800 epochs, bf16) |
 | `mobilenetv2_lejepa_imagenette.yaml` | la baseline avec MobileNetV2 pour backbone (issue #22) |
+| `vit_dino_imagenette.yaml` | la baseline avec DINO pour méthode : mêmes backbone, données, vues et durée |
 | `smoke.yaml` | `lo pretrain` minuscule, données synthétiques, avant un job long |
 | `smoke_train.yaml` | `lo train` minuscule sur une tâche synthétique (`task=` en choisit une autre) |

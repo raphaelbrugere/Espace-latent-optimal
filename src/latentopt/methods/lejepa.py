@@ -99,6 +99,10 @@ class LeJEPA(nn.Module):
             out["loss"] = out["loss"] + out["probe_loss"]
         return out
 
+    def trained_backbones(self) -> list[nn.Module]:
+        """Backbones appeles a l'entrainement, a compiler."""
+        return [self.backbone]
+
     def ssl_parameters(self) -> list[nn.Parameter]:
         """Parametres optimises par les losses SSL (hors sonde)."""
         return [*self.backbone.parameters(), *self.projector.parameters()]

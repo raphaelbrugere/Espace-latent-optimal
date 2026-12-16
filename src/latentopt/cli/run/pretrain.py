@@ -26,7 +26,7 @@ from latentopt import run
 from latentopt.config import CONFIGS_DIR, register_resolvers
 from latentopt.data.datasets.base import Subset
 from latentopt.evaluation.tasks import get_task
-from latentopt.methods import LeJEPAModule, MultiViewTransform
+from latentopt.methods import MultiViewTransform
 
 register_resolvers()
 log = logging.getLogger("pretrain")
@@ -44,7 +44,7 @@ def views_transform(cfg: DictConfig) -> MultiViewTransform:
     )
 
 
-def build(cfg: DictConfig) -> tuple[LeJEPAModule, DataLoader, DataLoader | None]:
+def build(cfg: DictConfig) -> tuple[L.LightningModule, DataLoader, DataLoader | None]:
     """Config -> module Lightning et DataLoaders ; aucun entrainement (le sondage du GPU de
     run.resolve_device est mis en cache)."""
     m = cfg.method
@@ -75,7 +75,7 @@ def build(cfg: DictConfig) -> tuple[LeJEPAModule, DataLoader, DataLoader | None]
 
     # Modele et optimiseur, augmentations GPU si elles sont calculees sur le GPU
     model = instantiate(m.model)(backbone=instantiate(cfg.backbone))
-    module = LeJEPAModule(
+    module = instantiate(m.module)(
         model,
         instantiate(m.optimizer),
         warmup_epochs=m.warmup_epochs,
@@ -106,7 +106,8 @@ def main(cfg: DictConfig) -> None:
     compiled = run.resolve_compile(cfg.env.compile, settings["accelerator"])
     if compiled:
         os.environ.setdefault("TRITON_DEFAULT_FP_FUSION", "1")  # defaut actuel, sans avertissement
-        module.model.backbone.compile()  # en place : state_dict inchange (backbone.pt, last.ckpt)
+        for backbone in module.model.trained_backbones():
+            backbone.compile()  # en place : state_dict inchange (backbone.pt, last.ckpt)
 
     # Entrainement
     trainer = L.Trainer(

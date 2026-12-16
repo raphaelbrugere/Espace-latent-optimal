@@ -1,0 +1,15 @@
+# @package _global_
+# ViT-S/8, DINO, Imagenette 128 px, 800 epochs, bf16 : memes backbone, donnees, vues et duree que
+# vit_lejepa_imagenette, seule la methode change.
+# Prerequis : lo data prepare imagenette
+#
+#   lo pretrain experiment=vit_dino_imagenette launcher=long -m
+defaults:
+  - override /backbone: vit_s8
+  - override /method: dino
+  - override /data: imagenette
+
+experiment_name: vit_dino_imagenette
+
+method:
+  precision: bf16 # exige un GPU Ampere ou plus recent (launcher=long n'en sert que)

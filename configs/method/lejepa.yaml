@@ -17,6 +17,10 @@ model: # backbone fourni a l'execution
     num_slices: 256 # directions 1D aleatoires par appel
     domain: 3.0 # t dans [0, domain]
 
+module: # enveloppe Lightning ; modele et optimiseur fournis a l'execution
+  _target_: latentopt.methods.LeJEPAModule
+  _partial_: true
+
 num_views: 4 # vues augmentees par image
 # Augmentations (MultiViewTransform) ; *_p : probabilite d'appliquer la transformation.
 augment:

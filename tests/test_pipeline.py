@@ -107,6 +107,24 @@ def test_pretrained_backbone_reloads_with_its_hash(pipeline):
     assert weights_hash(backbone) == sha
 
 
+def test_dino_pretrain_exports_a_reloadable_teacher(tmp_path):
+    tool("pretrain", "experiment=smoke", "method=dino", root=tmp_path)
+    run = only("results/synth-vit_s8-dino-*", tmp_path)
+    results = read(run / "backbone" / "results.json")
+    assert results["method"] == "dino" and results["steps"] > 0
+    assert {"train/teacher_entropy", "train/embed_std", "val/probe_acc"} <= set(
+        results["final_metrics"]
+    )
+    assert weights_hash(load(str(run))) == results["backbone_sha256"]
+    # backbone.pt est le teacher du checkpoint, pas le student
+    ckpt = torch.load(
+        run / "backbone" / "checkpoints" / "last.ckpt", map_location="cpu", weights_only=False
+    )["state_dict"]
+    exported = torch.load(run / "backbone" / "backbone.pt", map_location="cpu")
+    assert all(torch.equal(v, ckpt[f"model.backbone.{k}"]) for k, v in exported.items())
+    assert any(not torch.equal(v, ckpt[f"model.student.{k}"]) for k, v in exported.items())
+
+
 def test_each_training_writes_its_neck_and_its_head_in_one_folder(pipeline):
     run = pipeline["run"]
     sha = read(run / "backbone" / "results.json")["backbone_sha256"]
