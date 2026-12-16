@@ -10,6 +10,12 @@ resolution-markers = [
     "python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
+[manifest]
+members = [
+    "latentopt",
+    "latentopt-explore",
+]
+
 [[package]]
 name = "aiohappyeyeballs"
 version = "2.7.1"
@@ -1589,6 +1595,7 @@ wheels = [
 name = "latentopt"
 version = "0.1.0"
 source = { editable = "." }
+default-groups = ["dev", "explore"]
 dependencies = [
     { name = "datasets" },
     { name = "huggingface-hub" },
@@ -1609,7 +1616,9 @@ dev = [
     { name = "pre-commit" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "umap-learn" },
+]
+explore = [
+    { name = "latentopt-explore" },
 ]
 
 [package.metadata]
@@ -1633,7 +1642,24 @@ dev = [
     { name = "pre-commit", specifier = ">=4.7.0" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.3" },
-    { name = "umap-learn", specifier = ">=0.6.0" },
+]
+explore = [{ name = "latentopt-explore", editable = "projects/data-exploration" }]
+
+[[package]]
+name = "latentopt-explore"
+version = "0.1.0"
+source = { editable = "projects/data-exploration" }
+dependencies = [
+    { name = "latentopt" },
+    { name = "matplotlib" },
+    { name = "umap-learn" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "latentopt", editable = "." },
+    { name = "matplotlib" },
+    { name = "umap-learn" },
 ]
 
 [[package]]
